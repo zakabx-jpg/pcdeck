@@ -23,6 +23,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
     private ButtonStore store;
     private DeckClient client;
     private final List<DeckButton> buttons = new ArrayList<>();
+    private final List<DeckButton> serverButtons = new ArrayList<>();
     private boolean editMode = false;
     private boolean authDialogShown = false;
 
@@ -44,6 +45,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
 
         store = new ButtonStore(this);
         buttons.addAll(store.loadButtons());
+        serverButtons.addAll(store.loadServerButtons());
 
         root = findViewById(R.id.root);
         statusDot = findViewById(R.id.statusDot);
@@ -176,7 +178,29 @@ public class MainActivity extends Activity implements DeckClient.Listener {
             });
             grid.addView(tile);
         }
-        if (editMode || buttons.isEmpty()) {
+        for (final DeckButton b : serverButtons) {
+            final TileView tile = new TileView(this, false, b.icon, b.label, b.color);
+            tile.setEditBadge(false);
+            tile.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (editMode) {
+                        toast("Кнопка с компьютера — измените её в PC Deck Server");
+                    } else {
+                        triggerAction(b, tile);
+                    }
+                }
+            });
+            tile.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    toast("Кнопка с компьютера — измените её в PC Deck Server");
+                    return true;
+                }
+            });
+            grid.addView(tile);
+        }
+        if (editMode || (buttons.isEmpty() && serverButtons.isEmpty())) {
             TileView add = new TileView(this, true, null, null, 0);
             add.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -323,6 +347,14 @@ public class MainActivity extends Activity implements DeckClient.Listener {
                 break;
             }
         }
+    }
+
+    @Override
+    public void onProgramsChanged(List<DeckButton> programs) {
+        serverButtons.clear();
+        if (programs != null) serverButtons.addAll(programs);
+        store.saveServerButtons(serverButtons);
+        renderGrid();
     }
 
     @Override

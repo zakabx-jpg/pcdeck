@@ -15,6 +15,7 @@ public class ButtonStore {
     private static final String KEY_TOKEN = "token";
     private static final String KEY_PC_NAME = "pc_name";
     private static final String KEY_BUTTONS = "buttons";
+    private static final String KEY_SERVER_BUTTONS = "server_buttons";
     private static final int DEFAULT_PORT = 8765;
 
     private final SharedPreferences prefs;
@@ -65,6 +66,17 @@ public class ButtonStore {
 
     public void saveButtons(List<DeckButton> buttons) {
         prefs.edit().putString(KEY_BUTTONS, DeckButton.toListJson(buttons)).apply();
+    }
+
+    public List<DeckButton> loadServerButtons() {
+        String json = prefs.getString(KEY_SERVER_BUTTONS, null);
+        if (json == null) return new ArrayList<>();
+        List<DeckButton> parsed = DeckButton.fromListJson(json);
+        return parsed != null ? parsed : new ArrayList<>();
+    }
+
+    public void saveServerButtons(List<DeckButton> buttons) {
+        prefs.edit().putString(KEY_SERVER_BUTTONS, DeckButton.toListJson(buttons)).apply();
     }
 
     public static List<DeckButton> createDefaults() {

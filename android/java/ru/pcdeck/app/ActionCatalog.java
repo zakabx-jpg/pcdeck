@@ -12,6 +12,7 @@ public final class ActionCatalog {
     public static final int KIND_NONE = 0;
     public static final int KIND_RUN = 1;
     public static final int KIND_HOTKEY = 2;
+    public static final int KIND_APP_HOTKEY = 3;
 
     public static class Spec {
         public final String id;
@@ -113,6 +114,9 @@ public final class ActionCatalog {
         s.add(new Spec("hotkey", "Своя комбинация клавиш", "hotkey", p(),
                 "Комбинация", "⌨️", 0xFF64748B, KIND_HOTKEY,
                 "Клавиши отправляются активному окну на компьютере. Например, Ctrl+Shift+M или Win+D."));
+        s.add(new Spec("app_hotkey", "Клавиша для программы", "app_hotkey", p(),
+                "Клавиша для программы", "🎯", 0xFF0EA5E9, KIND_APP_HOTKEY,
+                "Сервер переключится на окно выбранной программы, отправит ей сочетание клавиш и вернёт фокус обратно. Например, Photoshop.exe + Ctrl+S."));
         return s;
     }
 

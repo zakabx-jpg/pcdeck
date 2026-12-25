@@ -172,6 +172,28 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/paramsAppHotkey"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    style="@style/SectionLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="ПРОГРАММА ИЛИ ОКНО" />
+
+                <EditText
+                    android:id="@+id/etAppWindow"
+                    style="@style/InputBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="Photoshop.exe или часть заголовка"
+                    android:inputType="text" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/paramsHotkey"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

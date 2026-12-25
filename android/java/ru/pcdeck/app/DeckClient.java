@@ -5,6 +5,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -36,6 +37,7 @@ public class DeckClient {
 
     public interface Listener {
         void onStateChanged(State state, String detail);
+        void onProgramsChanged(List<DeckButton> programs);
     }
 
     public interface ActionCallback {
@@ -305,6 +307,7 @@ public class DeckClient {
                 return;
             }
             String pc = resp.optString("pc", "");
+            final List<DeckButton> programs = parsePrograms(resp);
             final Conn c = new Conn(s, os, gen);
             boolean install;
             synchronized (connLock) {
@@ -320,7 +323,7 @@ public class DeckClient {
             Thread t = new Thread(() -> readLoop(c, reader), "pcdeck-reader");
             t.setDaemon(true);
             t.start();
-            main.post(() -> onConnected(gen, c, pc));
+            main.post(() -> onConnected(gen, c, pc, programs));
         } catch (Exception e) {
             Log.d(TAG, "dial failed: " + e);
             closeQuietly(s);
@@ -368,7 +371,26 @@ public class DeckClient {
                 if (ok) p.callback.onResult(true, o.optString("message", ""), null);
                 else p.callback.onResult(false, null, o.optString("error", "Ошибка выполнения"));
             }
+        } else if ("programs".equals(type)) {
+            final List<DeckButton> programs = parsePrograms(o);
+            if (programs != null && listener != null) listener.onProgramsChanged(programs);
         }
+    }
+
+    private static List<DeckButton> parsePrograms(JSONObject o) {
+        if (o == null) return null;
+        JSONArray arr = o.optJSONArray("programs");
+        if (arr == null) return null;
+        List<DeckButton> list = new ArrayList<>();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject b = arr.optJSONObject(i);
+            if (b == null) continue;
+            try {
+                list.add(DeckButton.fromJson(b));
+            } catch (Exception ignored) {
+            }
+        }
+        return list;
     }
 
     private void startHeartbeat(final Conn c) {
@@ -408,7 +430,7 @@ public class DeckClient {
         }
     }
 
-    private void onConnected(int gen, Conn c, String pc) {
+    private void onConnected(int gen, Conn c, String pc, List<DeckButton> programs) {
         if (gen != generation || conn != c) {
             closeQuietly(c.socket);
             return;
@@ -416,6 +438,7 @@ public class DeckClient {
         retryDelayMs = 1000;
         state = State.CONNECTED;
         detail = pc;
+        if (programs != null && listener != null) listener.onProgramsChanged(programs);
         notifyListener(State.CONNECTED, pc);
         startHeartbeat(c);
     }

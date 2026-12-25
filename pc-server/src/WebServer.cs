@@ -419,7 +419,8 @@ namespace PcDeck
                     Dictionary<string, object> ok = new Dictionary<string, object>();
                     ok["ok"] = true;
                     ok["pc"] = Environment.MachineName;
-                    ok["version"] = "1.0";
+                    ok["version"] = UpdateChecker.CurrentVersion;
+                    ok["programs"] = ProgramsHelper.ClientButtons(config.SnapshotPrograms());
                     SendJson(stream, client, "200 OK", ok);
                     return;
                 }

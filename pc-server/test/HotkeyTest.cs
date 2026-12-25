@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -112,25 +113,65 @@ class HotkeyTest
         Console.WriteLine("hotkey F2: " + Action("hotkey", hk3)["ok"]);
         Thread.Sleep(400);
 
+        // app_hotkey: focus notepad, then send Ctrl+Alt+K to the probe window in background
+        HashSet<int> notepadsBefore = new HashSet<int>();
+        foreach (Process p in Process.GetProcessesByName("notepad")) notepadsBefore.Add(p.Id);
+        Dictionary<string, object> runNp = new Dictionary<string, object>();
+        runNp["target"] = "notepad.exe";
+        runNp["window"] = "notepad";
+        Console.WriteLine("run notepad: " + Action("run", runNp)["ok"]);
+        Thread.Sleep(1000);
+        string fgBefore = WindowTitle(GetForegroundWindow());
+        Dictionary<string, object> ah = new Dictionary<string, object>();
+        ah["window"] = "PCDECK_KEY_PROBE";
+        ah["mods"] = "ctrl,alt";
+        ah["key"] = "K";
+        Dictionary<string, object> ahRes = Action("app_hotkey", ah);
+        Thread.Sleep(400);
+        string fgAfter = WindowTitle(GetForegroundWindow());
+        bool appOk = ahRes["ok"] is bool && (bool)ahRes["ok"];
+        bool appRestored = fgBefore.Length > 0 && fgBefore != "PCDECK_KEY_PROBE" && fgAfter == fgBefore;
+
+        Dictionary<string, object> ahBad = new Dictionary<string, object>();
+        ahBad["window"] = "PCDECK_NO_SUCH_WINDOW_ZZZ";
+        ahBad["mods"] = "";
+        ahBad["key"] = "F2";
+        Dictionary<string, object> ahBadRes = Action("app_hotkey", ahBad);
+        Thread.Sleep(250);
+        string badErr = ahBadRes.ContainsKey("error") && ahBadRes["error"] != null ? Convert.ToString(ahBadRes["error"]) : "";
+        bool appMissing = !(ahBadRes["ok"] is bool && (bool)ahBadRes["ok"]) && badErr.IndexOf("не найдено", StringComparison.OrdinalIgnoreCase) >= 0
+            && WindowTitle(GetForegroundWindow()) == fgBefore;
+        Console.WriteLine("app_hotkey probe: " + appOk + " restore: " + appRestored + " missing-window: " + appMissing + " (fg: " + fgBefore + " -> " + fgAfter + ", err: " + badErr + ")");
+
+        Action("window_close", null);
+        Thread.Sleep(400);
+        foreach (Process p in Process.GetProcessesByName("notepad"))
+        {
+            if (notepadsBefore.Contains(p.Id)) continue;
+            try { if (!p.HasExited) p.Kill(); } catch { }
+        }
+
         string[] lines = File.Exists(probeFile) ? File.ReadAllLines(probeFile) : new string[0];
         Console.WriteLine("--- probe captured ---");
         foreach (string l in lines) Console.WriteLine(l);
         bool ok1 = false, ok2 = false, ok3 = false, ok4 = false, ok5 = false;
+        int kCount = 0;
         foreach (string l in lines)
         {
             if (l.StartsWith("M|ctrl=True|shift=True|alt=False")) ok1 = true;
             if (l.StartsWith("D|ctrl=True|shift=True|alt=False")) ok2 = true;
-            if (l.StartsWith("K|ctrl=True|shift=False|alt=True")) ok3 = true;
+            if (l.StartsWith("K|ctrl=True|shift=False|alt=True")) { ok3 = true; kCount++; }
             if (l.StartsWith("F5|ctrl=True|shift=True|alt=False")) ok4 = true;
             if (l.StartsWith("F2|ctrl=False|shift=False|alt=False")) ok5 = true;
         }
+        bool appKeyOk = kCount >= 2;
         // When Discord is running, mute/deafen are sent to the Discord window
         // (focus switches there and back), so the probe does not see M/D.
         bool muteOk = ok1 || hasDiscord;
         bool deafenOk = ok2 || hasDiscord;
         bool focusOk = fgMute == "PCDECK_KEY_PROBE" && fgDeafen == "PCDECK_KEY_PROBE";
-        Console.WriteLine("MUTE=" + muteOk + " DEAFEN=" + deafenOk + " CTRLALT_K=" + ok3 + " CTRLSHIFT_F5=" + ok4 + " F2=" + ok5 + " FOCUS_RESTORED=" + focusOk + " (fg after mute: " + fgMute + ", after deafen: " + fgDeafen + ")");
+        Console.WriteLine("MUTE=" + muteOk + " DEAFEN=" + deafenOk + " CTRLALT_K=" + ok3 + " CTRLSHIFT_F5=" + ok4 + " F2=" + ok5 + " FOCUS_RESTORED=" + focusOk + " APP_HOTKEY=" + (appOk && appKeyOk && appRestored) + " APP_MISSING=" + appMissing);
         client.Close();
-        Environment.Exit(muteOk && deafenOk && ok3 && ok4 && ok5 && focusOk ? 0 : 1);
+        Environment.Exit(muteOk && deafenOk && ok3 && ok4 && ok5 && focusOk && appOk && appKeyOk && appRestored && appMissing ? 0 : 1);
     }
 }

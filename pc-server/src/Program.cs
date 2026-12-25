@@ -104,7 +104,7 @@ namespace PcDeck
             }
             web.Start();
 
-            Console.WriteLine("PC Deck Server 1.0");
+            Console.WriteLine("PC Deck Server " + UpdateChecker.CurrentVersion);
             Console.WriteLine("IP: " + (ips.Count > 0 ? string.Join(", ", ips.ToArray()) : "не определён") + "  порт: " + cfg.Port);
             if (web.Active)
             {
@@ -126,6 +126,21 @@ namespace PcDeck
             {
                 Console.WriteLine(DateTime.Now.ToString("HH:mm:ss") + "  " + text);
             };
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Thread.Sleep(1200);
+                UpdateInfo info = UpdateChecker.Check();
+                if (info != null && info.Ok && info.Available)
+                {
+                    try
+                    {
+                        Console.WriteLine("Доступна новая версия PC Deck " + info.Version + ": " + info.Url);
+                    }
+                    catch
+                    {
+                    }
+                }
+            });
             exit.WaitOne();
             web.Stop();
             server.Stop();

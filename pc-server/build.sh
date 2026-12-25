@@ -9,5 +9,5 @@ mkdir -p ../dist
   "-resource:src\\web\\index.html,PcDeck.web.index.html" \
   "-resource:src\\web\\app.css,PcDeck.web.app.css" \
   "-resource:src\\web\\app.js,PcDeck.web.app.js" \
-  "src\\Program.cs" "src\\ServerConfig.cs" "src\\NetInfo.cs" "src\\DeckServer.cs" "src\\WinActions.cs" "src\\TrayUi.cs" "src\\WebServer.cs" "src\\QrCode.cs"
+  "src\\Program.cs" "src\\ServerConfig.cs" "src\\NetInfo.cs" "src\\DeckServer.cs" "src\\WinActions.cs" "src\\TrayUi.cs" "src\\WebServer.cs" "src\\QrCode.cs" "src\\Programs.cs" "src\\UpdateChecker.cs"
 echo "BUILT: ../dist/PCDeck.Server.exe"

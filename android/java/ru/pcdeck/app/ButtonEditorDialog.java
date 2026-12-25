@@ -43,9 +43,11 @@ public class ButtonEditorDialog extends SheetDialog {
     private EditText etLabel;
     private EditText etTarget;
     private EditText etWindow;
+    private EditText etAppWindow;
     private Spinner spAction;
     private Spinner spKey;
     private View paramsRun;
+    private View paramsAppHotkey;
     private View paramsHotkey;
     private TextView actionHint;
     private TextView editorTitle;
@@ -98,6 +100,7 @@ public class ButtonEditorDialog extends SheetDialog {
             specIdx = ActionCatalog.indexOfSpec(editing.specId, editing.action, editing.params);
             etTarget.setText(editing.params.optString("target", ""));
             etWindow.setText(editing.params.optString("window", ""));
+            etAppWindow.setText(editing.params.optString("window", ""));
             parseHotkeyParams(editing.params);
         } else {
             specIdx = 0;
@@ -196,9 +199,11 @@ public class ButtonEditorDialog extends SheetDialog {
         etLabel = findViewById(R.id.etLabel);
         etTarget = findViewById(R.id.etTarget);
         etWindow = findViewById(R.id.etWindow);
+        etAppWindow = findViewById(R.id.etAppWindow);
         spAction = findViewById(R.id.spAction);
         spKey = findViewById(R.id.spKey);
         paramsRun = findViewById(R.id.paramsRun);
+        paramsAppHotkey = findViewById(R.id.paramsAppHotkey);
         paramsHotkey = findViewById(R.id.paramsHotkey);
         actionHint = findViewById(R.id.actionHint);
         editorTitle = findViewById(R.id.editorTitle);
@@ -437,7 +442,10 @@ public class ButtonEditorDialog extends SheetDialog {
             if (spec.paramKind == ActionCatalog.KIND_RUN) {
                 if (etTarget.getText().toString().trim().length() == 0) etTarget.setText("notepad.exe");
                 if (etWindow.getText().toString().trim().length() == 0) etWindow.setText("notepad");
-            } else if (spec.paramKind == ActionCatalog.KIND_HOTKEY) {
+            } else if (spec.paramKind == ActionCatalog.KIND_HOTKEY || spec.paramKind == ActionCatalog.KIND_APP_HOTKEY) {
+                if (spec.paramKind == ActionCatalog.KIND_APP_HOTKEY && etAppWindow.getText().toString().trim().length() == 0) {
+                    etAppWindow.setText("notepad.exe");
+                }
                 if (!anyMod()) mods[0] = true;
                 if (keyIdx == 0) keyIdx = ActionCatalog.keyIndex("M");
                 spKey.setSelection(keyIdx);
@@ -445,7 +453,9 @@ public class ButtonEditorDialog extends SheetDialog {
         }
         binding = false;
         paramsRun.setVisibility(spec.paramKind == ActionCatalog.KIND_RUN ? View.VISIBLE : View.GONE);
-        paramsHotkey.setVisibility(spec.paramKind == ActionCatalog.KIND_HOTKEY ? View.VISIBLE : View.GONE);
+        paramsAppHotkey.setVisibility(spec.paramKind == ActionCatalog.KIND_APP_HOTKEY ? View.VISIBLE : View.GONE);
+        boolean keys = spec.paramKind == ActionCatalog.KIND_HOTKEY || spec.paramKind == ActionCatalog.KIND_APP_HOTKEY;
+        paramsHotkey.setVisibility(keys ? View.VISIBLE : View.GONE);
         actionHint.setText(spec.hint);
         updateModChips();
         updatePreview();
@@ -488,7 +498,16 @@ public class ButtonEditorDialog extends SheetDialog {
                     String args = editing.params.optString("args", "");
                     if (args.length() > 0) params.put("args", args);
                 }
-            } else if (spec.paramKind == ActionCatalog.KIND_HOTKEY) {
+            } else if (spec.paramKind == ActionCatalog.KIND_HOTKEY || spec.paramKind == ActionCatalog.KIND_APP_HOTKEY) {
+                if (spec.paramKind == ActionCatalog.KIND_APP_HOTKEY) {
+                    String window = etAppWindow.getText().toString().trim();
+                    if (window.length() == 0) {
+                        toast("Укажите программу или окно");
+                        etAppWindow.requestFocus();
+                        return;
+                    }
+                    params.put("window", window);
+                }
                 List<String> selected = new ArrayList<>();
                 for (int i = 0; i < MOD_NAMES.length; i++) {
                     if (mods[i]) selected.add(MOD_NAMES[i]);

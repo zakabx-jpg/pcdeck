@@ -13,6 +13,9 @@ namespace PcDeck
         public int WebPort = 8080;
         public string Token = "";
 
+        public readonly List<ProgramItem> Programs = new List<ProgramItem>();
+        private readonly object programsLock = new object();
+
         public static string DataDir
         {
             get
@@ -43,6 +46,7 @@ namespace PcDeck
                         if (map.ContainsKey("discoveryPort")) cfg.DiscoveryPort = Convert.ToInt32(map["discoveryPort"]);
                         if (map.ContainsKey("webPort")) cfg.WebPort = Convert.ToInt32(map["webPort"]);
                         if (map.ContainsKey("token")) cfg.Token = Convert.ToString(map["token"]);
+                        if (map.ContainsKey("programs")) LoadPrograms(cfg, map["programs"]);
                     }
                 }
             }
@@ -66,11 +70,119 @@ namespace PcDeck
                 map["discoveryPort"] = DiscoveryPort;
                 map["webPort"] = WebPort;
                 map["token"] = Token;
+                List<Dictionary<string, object>> prog = new List<Dictionary<string, object>>();
+                lock (programsLock)
+                {
+                    foreach (ProgramItem item in Programs)
+                    {
+                        Dictionary<string, object> pd = new Dictionary<string, object>();
+                        pd["id"] = item.Id;
+                        pd["name"] = item.Name;
+                        pd["path"] = item.Path;
+                        pd["icon"] = item.Icon;
+                        pd["color"] = item.Color;
+                        prog.Add(pd);
+                    }
+                }
+                map["programs"] = prog;
                 JavaScriptSerializer ser = new JavaScriptSerializer();
                 File.WriteAllText(ConfigPath, ser.Serialize(map), System.Text.Encoding.UTF8);
             }
             catch
             {
+            }
+        }
+
+        public List<ProgramItem> SnapshotPrograms()
+        {
+            lock (programsLock)
+            {
+                return new List<ProgramItem>(Programs);
+            }
+        }
+
+        public bool HasProgramPath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            lock (programsLock)
+            {
+                foreach (ProgramItem item in Programs)
+                {
+                    if (string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+            }
+            return false;
+        }
+
+        public bool AddProgram(ProgramItem item)
+        {
+            if (item == null) return false;
+            lock (programsLock)
+            {
+                foreach (ProgramItem ex in Programs)
+                {
+                    if (string.Equals(ex.Path, item.Path, StringComparison.OrdinalIgnoreCase)) return false;
+                }
+                Programs.Add(item);
+            }
+            Save();
+            return true;
+        }
+
+        public bool RemoveProgram(string id)
+        {
+            bool removed = false;
+            lock (programsLock)
+            {
+                for (int i = Programs.Count - 1; i >= 0; i--)
+                {
+                    if (Programs[i].Id == id)
+                    {
+                        Programs.RemoveAt(i);
+                        removed = true;
+                    }
+                }
+            }
+            if (removed) Save();
+            return removed;
+        }
+
+        private static void LoadPrograms(ServerConfig cfg, object rawPrograms)
+        {
+            if (rawPrograms == null || rawPrograms is string) return;
+            System.Collections.IEnumerable seq = rawPrograms as System.Collections.IEnumerable;
+            if (seq == null) return;
+            foreach (object raw in seq)
+            {
+                Dictionary<string, object> pd = raw as Dictionary<string, object>;
+                if (pd == null) continue;
+                string path = pd.ContainsKey("path") && pd["path"] != null ? Convert.ToString(pd["path"]) : "";
+                if (path.Length == 0) continue;
+                ProgramItem item = new ProgramItem();
+                item.Path = path;
+                item.Id = pd.ContainsKey("id") && pd["id"] != null ? Convert.ToString(pd["id"]) : "";
+                if (item.Id.Length == 0) item.Id = ProgramsHelper.NewId();
+                item.Name = pd.ContainsKey("name") && pd["name"] != null ? Convert.ToString(pd["name"]) : "";
+                if (item.Name.Length == 0) item.Name = ProgramsHelper.DisplayName(path);
+                item.Icon = pd.ContainsKey("icon") && pd["icon"] != null ? Convert.ToString(pd["icon"]) : "";
+                if (item.Icon.Length == 0) item.Icon = ProgramsHelper.GuessIcon(path, item.Name);
+                item.Color = pd.ContainsKey("color") ? ToArgb(pd["color"]) : ProgramsHelper.GuessColor(path);
+                cfg.Programs.Add(item);
+            }
+        }
+
+        private static int ToArgb(object v)
+        {
+            try
+            {
+                if (v is int) return (int)v;
+                if (v is long) return unchecked((int)(long)v);
+                if (v is uint) return unchecked((int)(uint)v);
+                return unchecked((int)Convert.ToInt64(v));
+            }
+            catch
+            {
+                return unchecked((int)0xFF3B82F6);
             }
         }
 

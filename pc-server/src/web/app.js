@@ -3,7 +3,7 @@
 
   // ---------- constants (mirror of the Android app) ----------
   const DEFAULT_ICON = '⚡';
-  const KIND_NONE = 0, KIND_RUN = 1, KIND_HOTKEY = 2;
+  const KIND_NONE = 0, KIND_RUN = 1, KIND_HOTKEY = 2, KIND_APP_HOTKEY = 3;
   const MOD_NAMES = ['ctrl', 'alt', 'shift', 'win'];
   const PALETTE = [
     0xFF5865F2, 0xFF6366F1, 0xFF7C3AED, 0xFF8B5CF6,
@@ -73,7 +73,9 @@
     { id: 'screenshot', title: 'Скриншот (Win+Shift+S)', action: 'hotkey', params: { mods: 'win,shift', key: 'S' }, defaultLabel: 'Скриншот', defaultIcon: '📸', defaultColor: 0xFFEC4899, paramKind: KIND_NONE,
       hint: 'Открывает «Ножницы» Windows для выделения области экрана.' },
     { id: 'hotkey', title: 'Своя комбинация клавиш', action: 'hotkey', params: {}, defaultLabel: 'Комбинация', defaultIcon: '⌨️', defaultColor: 0xFF64748B, paramKind: KIND_HOTKEY,
-      hint: 'Клавиши отправляются активному окну на компьютере. Например, Ctrl+Shift+M или Win+D.' }
+      hint: 'Клавиши отправляются активному окну на компьютере. Например, Ctrl+Shift+M или Win+D.' },
+    { id: 'app_hotkey', title: 'Клавиша для программы', action: 'app_hotkey', params: {}, defaultLabel: 'Клавиша для программы', defaultIcon: '🎯', defaultColor: 0xFF0EA5E9, paramKind: KIND_APP_HOTKEY,
+      hint: 'Сервер переключится на окно выбранной программы, отправит ей сочетание клавиш и вернёт фокус обратно. Например, Photoshop.exe + Ctrl+S.' }
   ];
 
   const STORE_TOKEN = 'pcdeck.web.token';
@@ -159,6 +161,8 @@
   const paramsRun = $('paramsRun');
   const etTarget = $('etTarget');
   const etWindow = $('etWindow');
+  const paramsAppHotkey = $('paramsAppHotkey');
+  const etAppWindow = $('etAppWindow');
   const paramsHotkey = $('paramsHotkey');
   const modRow = $('modRow');
   const selKey = $('selKey');
@@ -242,6 +246,7 @@
       const r = await api('/api/ping', { token: token, clientId: clientId, device: device }, 5000);
       if (r && r.ok) {
         if (r.pc) pcName = r.pc;
+        applyServerButtons(r.programs);
         setState('online', pcName);
       } else if (r && r.error && r.error.indexOf('много попыток') >= 0) {
         if (connState !== 'online') setState('offline');
@@ -302,6 +307,7 @@
         token = code;
         LS.set(STORE_TOKEN, token);
         if (r.pc) { pcName = r.pc; LS.set(STORE_PC, pcName); }
+        applyServerButtons(r.programs);
         closeSheet(connectOverlay);
         setState('online', pcName);
       } else {
@@ -333,6 +339,7 @@
         token = code;
         LS.set(STORE_TOKEN, token);
         if (r.pc) { pcName = r.pc; LS.set(STORE_PC, pcName); }
+        applyServerButtons(r.programs);
         setState('online', pcName);
         toast('Подключено · ' + (pcName || 'ПК'));
       } else {
@@ -410,6 +417,33 @@
   }
   function saveButtons() { LS.set(STORE_BUTTONS, JSON.stringify(buttons)); }
 
+  // ---------- buttons managed on the PC ----------
+  let serverButtons = [];
+  let serverButtonsSig = '[]';
+
+  function normalizeServerButton(o) {
+    o = o || {};
+    return {
+      id: typeof o.id === 'string' && o.id ? o.id : ('srv-' + uid()),
+      label: typeof o.label === 'string' ? o.label : '',
+      icon: typeof o.icon === 'string' && o.icon ? o.icon : DEFAULT_ICON,
+      color: typeof o.color === 'number' ? (o.color >>> 0) : 0xFF3B82F6,
+      specId: typeof o.specId === 'string' ? o.specId : 'run',
+      action: typeof o.action === 'string' ? o.action : 'run',
+      params: (o.params && typeof o.params === 'object') ? o.params : {}
+    };
+  }
+
+  function applyServerButtons(list) {
+    if (!Array.isArray(list)) return;
+    const norm = list.map(normalizeServerButton);
+    const sig = JSON.stringify(norm);
+    if (sig === serverButtonsSig) return;
+    serverButtons = norm;
+    serverButtonsSig = sig;
+    renderGrid();
+  }
+
   // ---------- deck grid ----------
   let editMode = false;
 
@@ -422,30 +456,35 @@
     renderGrid();
   }
 
-  function renderGrid() {
-    grid.textContent = '';
-    grid.classList.toggle('editing', editMode);
-    buttons.forEach(function (b) {
-      const el = document.createElement('button');
-      el.type = 'button';
-      el.className = 'tile';
-      el.style.background = tileGradient(b.color);
-      const ic = document.createElement('span');
-      ic.className = 'tile-icon';
-      ic.textContent = b.icon || DEFAULT_ICON;
-      const lb = document.createElement('span');
-      lb.className = 'tile-label';
-      lb.textContent = b.label || 'Кнопка';
+  function makeTile(b, isServer) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'tile';
+    el.style.background = tileGradient(b.color);
+    const ic = document.createElement('span');
+    ic.className = 'tile-icon';
+    ic.textContent = b.icon || DEFAULT_ICON;
+    const lb = document.createElement('span');
+    lb.className = 'tile-label';
+    lb.textContent = b.label || 'Кнопка';
+    el.appendChild(ic);
+    el.appendChild(lb);
+    if (!isServer) {
       const bd = document.createElement('span');
       bd.className = 'tile-badge';
       bd.textContent = '✎';
-      el.appendChild(ic);
-      el.appendChild(lb);
       el.appendChild(bd);
-      bindTilePress(el, b);
-      grid.appendChild(el);
-    });
-    if (editMode || buttons.length === 0) {
+    }
+    bindTilePress(el, b, isServer);
+    return el;
+  }
+
+  function renderGrid() {
+    grid.textContent = '';
+    grid.classList.toggle('editing', editMode);
+    buttons.forEach(function (b) { grid.appendChild(makeTile(b, false)); });
+    serverButtons.forEach(function (b) { grid.appendChild(makeTile(b, true)); });
+    if (editMode || (buttons.length === 0 && serverButtons.length === 0)) {
       const add = document.createElement('button');
       add.type = 'button';
       add.className = 'tile-add';
@@ -455,7 +494,7 @@
     }
   }
 
-  function bindTilePress(el, b) {
+  function bindTilePress(el, b, isServer) {
     let timer = null;
     let longFired = false;
     let tracking = false;
@@ -469,6 +508,7 @@
     el.addEventListener('pointerdown', function (ev) {
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
       longFired = false;
+      if (isServer) return;
       downX = ev.clientX;
       downY = ev.clientY;
       tracking = true;
@@ -492,8 +532,12 @@
     el.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
     el.addEventListener('click', function () {
       if (longFired) { longFired = false; return; }
-      if (editMode) openEditor(b);
-      else triggerAction(b, el);
+      if (editMode) {
+        if (isServer) toast('Кнопка добавлена на компьютере — измените её в PC Deck Server');
+        else openEditor(b);
+      } else {
+        triggerAction(b, el);
+      }
     });
   }
 
@@ -719,7 +763,8 @@
       if (spec.paramKind === KIND_RUN) {
         if (etTarget.value.trim().length === 0) etTarget.value = 'notepad.exe';
         if (etWindow.value.trim().length === 0) etWindow.value = 'notepad';
-      } else if (spec.paramKind === KIND_HOTKEY) {
+      } else if (spec.paramKind === KIND_HOTKEY || spec.paramKind === KIND_APP_HOTKEY) {
+        if (spec.paramKind === KIND_APP_HOTKEY && etAppWindow.value.trim().length === 0) etAppWindow.value = 'notepad.exe';
         if (!anyMod()) mods[0] = true;
         if (keyIdx === 0) {
           keyIdx = keyIndex('M');
@@ -729,7 +774,8 @@
     }
     binding = false;
     paramsRun.hidden = spec.paramKind !== KIND_RUN;
-    paramsHotkey.hidden = spec.paramKind !== KIND_HOTKEY;
+    paramsAppHotkey.hidden = spec.paramKind !== KIND_APP_HOTKEY;
+    paramsHotkey.hidden = !(spec.paramKind === KIND_HOTKEY || spec.paramKind === KIND_APP_HOTKEY);
     actionHint.textContent = spec.hint;
     updateModChips();
     updatePreview();
@@ -751,6 +797,7 @@
       specIdx = indexOfSpec(editing.specId, editing.action, editing.params || {});
       etTarget.value = (editing.params && editing.params.target) || '';
       etWindow.value = (editing.params && editing.params.window) || '';
+      etAppWindow.value = (editing.params && editing.params.window) || '';
       parseHotkeyParams(editing.params || {});
     } else {
       specIdx = 0;
@@ -759,6 +806,7 @@
       selectedColor = SPECS[0].defaultColor;
       etTarget.value = '';
       etWindow.value = '';
+      etAppWindow.value = '';
       keyIdx = 0;
     }
     currentSpec = SPECS[specIdx];
@@ -792,7 +840,12 @@
       const win = etWindow.value.trim();
       if (win.length > 0) params.window = win;
       if (editing && editing.params && editing.params.args) params.args = editing.params.args;
-    } else if (spec.paramKind === KIND_HOTKEY) {
+    } else if (spec.paramKind === KIND_HOTKEY || spec.paramKind === KIND_APP_HOTKEY) {
+      if (spec.paramKind === KIND_APP_HOTKEY) {
+        const win = etAppWindow.value.trim();
+        if (!win) { toast('Укажите программу или окно'); etAppWindow.focus(); return; }
+        params.window = win;
+      }
       const selected = [];
       for (let i = 0; i < MOD_NAMES.length; i++) if (mods[i]) selected.push(MOD_NAMES[i]);
       params.mods = selected.join(',');

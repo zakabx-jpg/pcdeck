@@ -165,6 +165,8 @@ namespace PcDeck
                 case "hotkey":
                     RequireInput(PressHotkey(ParseMods(GetString(p, "mods")), GetString(p, "key")));
                     return null;
+                case "app_hotkey":
+                    return AppHotkey(p);
                 default:
                     throw new ActionFailedException("Неизвестное действие: " + action);
             }
@@ -616,6 +618,48 @@ namespace PcDeck
 
             bool restored = fg != IntPtr.Zero && fg != discord && IsWindow(fg) && FocusWindow(fg);
             if (wasIconic && restored) ShowWindow(discord, SW_MINIMIZE);
+            return null;
+        }
+
+        // ---------------- App-targeted hotkey ----------------
+
+        // Активирует окно выбранной программы, отправляет туда сочетание клавиш
+        // и возвращает фокус на прежнее окно (свёрнутое окно цели снова сворачивает).
+        private static string AppHotkey(Dictionary<string, object> p)
+        {
+            string window = GetString(p, "window").Trim();
+            if (window.Length == 0) throw new ActionFailedException("Не указана программа или окно");
+            string[] mods = ParseMods(GetString(p, "mods"));
+            string key = GetString(p, "key");
+
+            IntPtr target = FindWindowByMatch(window);
+            if (target == IntPtr.Zero)
+                throw new ActionFailedException("Окно «" + window + "» не найдено. Запустите программу или проверьте название в настройках кнопки.");
+
+            IntPtr fg = GetForegroundWindow();
+            if (target == fg)
+            {
+                RequireInput(PressHotkey(mods, key));
+                return null;
+            }
+
+            bool wasIconic = IsIconic(target);
+            if (!FocusWindow(target))
+                throw new ActionFailedException("Не удалось переключиться на окно «" + window + "»");
+
+            bool sent = false;
+            try
+            {
+                Thread.Sleep(90);
+                sent = PressHotkey(mods, key);
+                Thread.Sleep(80);
+            }
+            finally
+            {
+                bool restored = fg != IntPtr.Zero && fg != target && IsWindow(fg) && FocusWindow(fg);
+                if (wasIconic && restored) ShowWindow(target, SW_MINIMIZE);
+            }
+            RequireInput(sent);
             return null;
         }
 
