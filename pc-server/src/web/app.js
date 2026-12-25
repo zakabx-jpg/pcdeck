@@ -1,0 +1,898 @@
+(function () {
+  'use strict';
+
+  // ---------- constants (mirror of the Android app) ----------
+  const DEFAULT_ICON = '⚡';
+  const KIND_NONE = 0, KIND_RUN = 1, KIND_HOTKEY = 2;
+  const MOD_NAMES = ['ctrl', 'alt', 'shift', 'win'];
+  const PALETTE = [
+    0xFF5865F2, 0xFF6366F1, 0xFF7C3AED, 0xFF8B5CF6,
+    0xFFEC4899, 0xFFEF4444, 0xFFF97316, 0xFFF59E0B,
+    0xFF10B981, 0xFF14B8A6, 0xFF06B6D4, 0xFF0EA5E9,
+    0xFF3B82F6, 0xFF64748B
+  ];
+  const ICONS = [
+    '🎙️', '🎧', '💬', '🔇', '🔊', '🔉', '⏯️', '⏭️', '⏮️', '⏹️',
+    '🖥️', '➖', '🔲', '❌', '🔄', '🔒', '🌙', '📁', '📝', '🧮',
+    '🌐', '📸', '⌨️', '🚀', '⚡', '🎮', '🎵', '📋', '🔍', '⚙️',
+    '💡', '🖱️'
+  ];
+
+  const KEY_NAMES = [];
+  const KEY_LABELS = [];
+  (function buildKeys() {
+    for (let c = 65; c <= 90; c++) { KEY_NAMES.push(String.fromCharCode(c)); KEY_LABELS.push(String.fromCharCode(c)); }
+    for (let c = 48; c <= 57; c++) { KEY_NAMES.push(String.fromCharCode(c)); KEY_LABELS.push(String.fromCharCode(c)); }
+    for (let i = 1; i <= 12; i++) { KEY_NAMES.push('F' + i); KEY_LABELS.push('F' + i); }
+    const rest = [
+      ['TAB', 'Tab'], ['ENTER', 'Enter'], ['ESC', 'Esc'], ['SPACE', 'Пробел'],
+      ['BACKSPACE', 'Backspace'], ['DELETE', 'Delete'], ['HOME', 'Home'], ['END', 'End'],
+      ['PGUP', 'Page Up'], ['PGDN', 'Page Down'], ['UP', '↑'], ['DOWN', '↓'],
+      ['LEFT', '←'], ['RIGHT', '→'], ['PRINTSCREEN', 'Print Screen'], ['PAUSE', 'Pause']
+    ];
+    rest.forEach(function (pair) { KEY_NAMES.push(pair[0]); KEY_LABELS.push(pair[1]); });
+  })();
+
+  const SPECS = [
+    { id: 'discord_mute', title: 'Микрофон Discord (вкл/выкл)', action: 'discord_mute', params: {}, defaultLabel: 'Микрофон', defaultIcon: '🎙️', defaultColor: 0xFF5865F2, paramKind: KIND_NONE,
+      hint: 'Отправляет в Discord сочетание Ctrl+Shift+M. Если в Discord горячие клавиши изменены или отключены, создайте свою комбинацию.' },
+    { id: 'discord_deafen', title: 'Звук Discord (вкл/выкл)', action: 'discord_deafen', params: {}, defaultLabel: 'Звук Discord', defaultIcon: '🎧', defaultColor: 0xFF6366F1, paramKind: KIND_NONE,
+      hint: 'Отправляет Ctrl+Shift+D — Discord переключает режим «Не слышу».' },
+    { id: 'discord_focus', title: 'Окно Discord', action: 'discord_focus', params: {}, defaultLabel: 'Discord', defaultIcon: '💬', defaultColor: 0xFF7C3AED, paramKind: KIND_NONE,
+      hint: 'Переключается на окно Discord. Если Discord не запущен — запускает его.' },
+    { id: 'window_minimize', title: 'Свернуть активное окно', action: 'window_minimize', params: {}, defaultLabel: 'Свернуть окно', defaultIcon: '➖', defaultColor: 0xFF64748B, paramKind: KIND_NONE,
+      hint: 'Сворачивает окно, которое сейчас активно на компьютере.' },
+    { id: 'window_maximize', title: 'Развернуть / восстановить окно', action: 'window_maximize', params: {}, defaultLabel: 'Размер окна', defaultIcon: '🔲', defaultColor: 0xFF06B6D4, paramKind: KIND_NONE,
+      hint: 'Разворачивает активное окно на весь экран или возвращает прежний размер.' },
+    { id: 'window_close', title: 'Закрыть активное окно', action: 'window_close', params: {}, defaultLabel: 'Закрыть окно', defaultIcon: '❌', defaultColor: 0xFFEF4444, paramKind: KIND_NONE,
+      hint: 'Аккуратно закрывает активное окно — как нажатие на крестик.' },
+    { id: 'show_desktop', title: 'Показать рабочий стол', action: 'show_desktop', params: {}, defaultLabel: 'Рабочий стол', defaultIcon: '🖥️', defaultColor: 0xFF3B82F6, paramKind: KIND_NONE,
+      hint: 'Сворачивает все окна и показывает рабочий стол. Повторное нажатие возвращает окна.' },
+    { id: 'task_switch', title: 'Переключить окно (Alt+Tab)', action: 'task_switch', params: {}, defaultLabel: 'Alt+Tab', defaultIcon: '🔄', defaultColor: 0xFF8B5CF6, paramKind: KIND_NONE,
+      hint: 'Переключает фокус на следующее окно на компьютере.' },
+    { id: 'run', title: 'Запустить программу или файл', action: 'run', params: {}, defaultLabel: 'Программа', defaultIcon: '🚀', defaultColor: 0xFF3B82F6, paramKind: KIND_RUN,
+      hint: 'Например: notepad.exe, C:\\Games\\game.exe или https://ya.ru. Поле «Окно для фокуса» помогает переключаться на уже открытое приложение.' },
+    { id: 'explorer', title: 'Открыть проводник', action: 'explorer', params: {}, defaultLabel: 'Проводник', defaultIcon: '📁', defaultColor: 0xFFF97316, paramKind: KIND_NONE,
+      hint: 'Открывает Проводник Windows.' },
+    { id: 'media_play_pause', title: 'Медиа: Play / Пауза', action: 'media', params: { command: 'play_pause' }, defaultLabel: 'Play / Пауза', defaultIcon: '⏯️', defaultColor: 0xFF10B981, paramKind: KIND_NONE,
+      hint: 'Работает с активным медиаплеером или браузером.' },
+    { id: 'media_next', title: 'Медиа: следующий трек', action: 'media', params: { command: 'next' }, defaultLabel: 'Следующий трек', defaultIcon: '⏭️', defaultColor: 0xFF10B981, paramKind: KIND_NONE,
+      hint: 'Переключает на следующий трек.' },
+    { id: 'media_prev', title: 'Медиа: предыдущий трек', action: 'media', params: { command: 'prev' }, defaultLabel: 'Предыдущий трек', defaultIcon: '⏮️', defaultColor: 0xFF10B981, paramKind: KIND_NONE,
+      hint: 'Переключает на предыдущий трек.' },
+    { id: 'media_volume_up', title: 'Громкость +', action: 'media', params: { command: 'volume_up' }, defaultLabel: 'Громче', defaultIcon: '🔊', defaultColor: 0xFF14B8A6, paramKind: KIND_NONE,
+      hint: 'Увеличивает громкость системы на компьютере.' },
+    { id: 'media_volume_down', title: 'Громкость −', action: 'media', params: { command: 'volume_down' }, defaultLabel: 'Тише', defaultIcon: '🔉', defaultColor: 0xFF14B8A6, paramKind: KIND_NONE,
+      hint: 'Уменьшает громкость системы на компьютере.' },
+    { id: 'media_mute', title: 'Выключить звук системы', action: 'media', params: { command: 'mute' }, defaultLabel: 'Без звука', defaultIcon: '🔇', defaultColor: 0xFF64748B, paramKind: KIND_NONE,
+      hint: 'Включает и выключает звук системы.' },
+    { id: 'lock', title: 'Заблокировать компьютер', action: 'lock', params: {}, defaultLabel: 'Блокировка', defaultIcon: '🔒', defaultColor: 0xFFF59E0B, paramKind: KIND_NONE,
+      hint: 'Блокирует сеанс Windows — как Win+L.' },
+    { id: 'monitor_off', title: 'Выключить монитор', action: 'monitor_off', params: {}, defaultLabel: 'Экран выкл', defaultIcon: '🌙', defaultColor: 0xFF64748B, paramKind: KIND_NONE,
+      hint: 'Выключает дисплей до нажатия клавиши или движения мыши.' },
+    { id: 'screenshot', title: 'Скриншот (Win+Shift+S)', action: 'hotkey', params: { mods: 'win,shift', key: 'S' }, defaultLabel: 'Скриншот', defaultIcon: '📸', defaultColor: 0xFFEC4899, paramKind: KIND_NONE,
+      hint: 'Открывает «Ножницы» Windows для выделения области экрана.' },
+    { id: 'hotkey', title: 'Своя комбинация клавиш', action: 'hotkey', params: {}, defaultLabel: 'Комбинация', defaultIcon: '⌨️', defaultColor: 0xFF64748B, paramKind: KIND_HOTKEY,
+      hint: 'Клавиши отправляются активному окну на компьютере. Например, Ctrl+Shift+M или Win+D.' }
+  ];
+
+  const STORE_TOKEN = 'pcdeck.web.token';
+  const STORE_PC = 'pcdeck.web.pcName';
+  const STORE_BUTTONS = 'pcdeck.web.buttons';
+  const STORE_CLIENT = 'pcdeck.web.clientId';
+
+  // ---------- tiny helpers ----------
+  const $ = function (id) { return document.getElementById(id); };
+  const LS = {
+    get: function (k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+  function uid() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+      const r = (Math.random() * 16) | 0;
+      const v = c === 'x' ? r : ((r & 3) | 8);
+      return v.toString(16);
+    });
+  }
+  function rgbParts(n) { n = n >>> 0; return [(n >>> 16) & 255, (n >>> 8) & 255, n & 255]; }
+  function hexColor(n) { n = n >>> 0; return '#' + ('000000' + (n & 0xFFFFFF).toString(16)).slice(-6); }
+  function lighten(n, amount) {
+    const p = rgbParts(n);
+    const f = function (v) { return Math.min(255, Math.round(v + (255 - v) * amount)); };
+    return 'rgb(' + f(p[0]) + ',' + f(p[1]) + ',' + f(p[2]) + ')';
+  }
+  function darken(n, amount) {
+    const p = rgbParts(n);
+    const k = 1 - amount;
+    const f = function (v) { return Math.max(0, Math.round(v * k)); };
+    return 'rgb(' + f(p[0]) + ',' + f(p[1]) + ',' + f(p[2]) + ')';
+  }
+  function tileGradient(color) { return 'linear-gradient(135deg,' + lighten(color, 0.10) + ',' + darken(color, 0.30) + ')'; }
+  function vibrate(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+  function deviceName() {
+    const ua = navigator.userAgent || '';
+    let dev = 'Браузер';
+    if (/iPhone/i.test(ua) || /iPod/i.test(ua)) dev = 'iPhone';
+    else if (/iPad/i.test(ua)) dev = 'iPad';
+    else if (/Android/i.test(ua)) dev = 'Android';
+    else if (/Macintosh/i.test(ua)) dev = 'Mac';
+    else if (/Windows/i.test(ua)) dev = 'Windows';
+    let br = '';
+    if (/EdgiOS|Edg\//i.test(ua)) br = 'Edge';
+    else if (/CriOS|Chrome\//i.test(ua)) br = 'Chrome';
+    else if (/FxiOS|Firefox\//i.test(ua)) br = 'Firefox';
+    else if (/Safari\//i.test(ua)) br = 'Safari';
+    return br ? dev + ' · ' + br : dev;
+  }
+
+  // ---------- DOM refs ----------
+  const app = $('app');
+  const statusDot = $('statusDot');
+  const statusText = $('statusText');
+  const btnEdit = $('btnEdit');
+  const icoEdit = $('icoEdit');
+  const icoCheck = $('icoCheck');
+  const btnSettings = $('btnSettings');
+  const offlineBanner = $('offlineBanner');
+  const offlineBannerText = $('offlineBannerText');
+  const modeBanner = $('modeBanner');
+  const grid = $('grid');
+
+  const connectOverlay = $('connectOverlay');
+  const btnConnectClose = $('btnConnectClose');
+  const etCode = $('etCode');
+  const connectError = $('connectError');
+  const btnConnectCancel = $('btnConnectCancel');
+  const btnConnectSubmit = $('btnConnectSubmit');
+
+  const editorOverlay = $('editorOverlay');
+  const editorTitle = $('editorTitle');
+  const editorBody = $('editorBody');
+  const preview = $('preview');
+  const previewIcon = $('previewIcon');
+  const previewLabel = $('previewLabel');
+  const etLabel = $('etLabel');
+  const iconRow = $('iconRow');
+  const colorRow = $('colorRow');
+  const selAction = $('selAction');
+  const paramsRun = $('paramsRun');
+  const etTarget = $('etTarget');
+  const etWindow = $('etWindow');
+  const paramsHotkey = $('paramsHotkey');
+  const modRow = $('modRow');
+  const selKey = $('selKey');
+  const actionHint = $('actionHint');
+  const btnDelete = $('btnDelete');
+  const btnCancel = $('btnCancel');
+  const btnSave = $('btnSave');
+  const toastEl = $('toast');
+
+  // ---------- connection state ----------
+  let token = LS.get(STORE_TOKEN, '');
+  let pcName = LS.get(STORE_PC, '');
+  let clientId = LS.get(STORE_CLIENT, '');
+  if (!clientId) { clientId = uid(); LS.set(STORE_CLIENT, clientId); }
+  const device = deviceName();
+  let connState = 'offline';
+  let authDialogShown = false;
+  let pingInFlight = false;
+  let qrConnecting = false;
+
+  async function api(path, payload, timeoutMs) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    let timer = null;
+    if (ctrl) timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 8000);
+    try {
+      const res = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        cache: 'no-store',
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  function setState(st, detail) {
+    connState = st;
+    app.className = 'app state-' + st;
+    statusDot.className = 'dot dot-' + st;
+    if (st === 'online') {
+      const pc = detail != null ? detail : pcName;
+      statusText.textContent = pc ? 'Онлайн · ' + pc : 'Онлайн';
+      offlineBanner.hidden = true;
+      if (pc) { pcName = pc; LS.set(STORE_PC, pcName); }
+      authDialogShown = false;
+    } else if (st === 'connecting') {
+      statusText.textContent = 'Подключение…';
+      offlineBanner.hidden = true;
+    } else if (st === 'error') {
+      statusText.textContent = 'Неверный код подключения';
+      offlineBannerText.textContent = 'Неверный код — нажмите, чтобы исправить';
+      offlineBanner.hidden = false;
+      if (!authDialogShown) {
+        authDialogShown = true;
+        openConnectSheet(detail && detail.length ? detail : 'Неверный код подключения');
+      }
+    } else {
+      if (!token) {
+        statusText.textContent = 'Не подключено';
+        offlineBannerText.textContent = 'Подключите ПК — нажмите, чтобы настроить';
+      } else {
+        statusText.textContent = 'Не в сети';
+        offlineBannerText.textContent = 'ПК не в сети — нажмите, чтобы подключиться';
+      }
+      offlineBanner.hidden = false;
+      authDialogShown = false;
+    }
+  }
+
+  async function checkConnection(showConnecting) {
+    if (qrConnecting) return;
+    if (!token) { setState('offline'); return; }
+    if (pingInFlight) return;
+    pingInFlight = true;
+    if (showConnecting) setState('connecting');
+    try {
+      const r = await api('/api/ping', { token: token, clientId: clientId, device: device }, 5000);
+      if (r && r.ok) {
+        if (r.pc) pcName = r.pc;
+        setState('online', pcName);
+      } else if (r && r.error && r.error.indexOf('много попыток') >= 0) {
+        if (connState !== 'online') setState('offline');
+      } else {
+        setState('error', (r && r.error) || 'Неверный код подключения');
+      }
+    } catch (e) {
+      if (connState !== 'error') setState('offline');
+    } finally {
+      pingInFlight = false;
+    }
+  }
+
+  function pingTick() {
+    if (!document.hidden) checkConnection(false);
+    setTimeout(pingTick, 5000);
+  }
+
+  // ---------- sheets ----------
+  function openSheet(overlay) {
+    overlay.hidden = false;
+    void overlay.offsetWidth;
+    overlay.classList.add('show');
+  }
+
+  function closeSheet(overlay) {
+    overlay.classList.remove('show');
+    setTimeout(function () { overlay.hidden = true; }, 260);
+  }
+
+  function showConnectError(msg) {
+    if (!msg) {
+      connectError.textContent = '';
+      connectError.hidden = true;
+    } else {
+      connectError.textContent = msg;
+      connectError.hidden = false;
+    }
+  }
+
+  function openConnectSheet(error) {
+    showConnectError(error || '');
+    etCode.value = token || '';
+    openSheet(connectOverlay);
+  }
+
+  async function submitConnect() {
+    const code = etCode.value.replace(/\D/g, '').trim();
+    if (code.length < 4) {
+      showConnectError('Введите код подключения из окна программы на компьютере.');
+      return;
+    }
+    showConnectError('');
+    btnConnectSubmit.disabled = true;
+    try {
+      const r = await api('/api/auth', { token: code, clientId: clientId, device: device }, 8000);
+      if (r && r.ok) {
+        token = code;
+        LS.set(STORE_TOKEN, token);
+        if (r.pc) { pcName = r.pc; LS.set(STORE_PC, pcName); }
+        closeSheet(connectOverlay);
+        setState('online', pcName);
+      } else {
+        showConnectError((r && r.error) || 'Неверный код подключения');
+      }
+    } catch (e) {
+      showConnectError('Нет связи с ПК. Проверьте, что PC Deck Server запущен на компьютере.');
+    } finally {
+      btnConnectSubmit.disabled = false;
+    }
+  }
+
+  function takeHashCode() {
+    let raw = '';
+    try { raw = (location.hash || '').slice(1); } catch (e) { raw = ''; }
+    if (!raw) return '';
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    let code = '';
+    try { code = decodeURIComponent(raw); } catch (e) { code = raw; }
+    return code.replace(/[^0-9A-Za-z_-]/g, '');
+  }
+
+  async function autoConnect(code) {
+    qrConnecting = true;
+    setState('connecting');
+    try {
+      const r = await api('/api/auth', { token: code, clientId: clientId, device: device }, 8000);
+      if (r && r.ok) {
+        token = code;
+        LS.set(STORE_TOKEN, token);
+        if (r.pc) { pcName = r.pc; LS.set(STORE_PC, pcName); }
+        setState('online', pcName);
+        toast('Подключено · ' + (pcName || 'ПК'));
+      } else {
+        const msg = (r && r.error) || 'Неверный код подключения';
+        setState('offline');
+        openConnectSheet(msg);
+        etCode.value = code;
+      }
+    } catch (e) {
+      setState('offline');
+      openConnectSheet('Нет связи с ПК. Проверьте, что PC Deck Server запущен на компьютере.');
+      etCode.value = code;
+    } finally {
+      qrConnecting = false;
+    }
+  }
+
+  // ---------- toast ----------
+  let toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.hidden = true; }, 2400);
+  }
+
+  // ---------- buttons storage ----------
+  function mk(label, icon, color, specId, action, params) {
+    return { id: uid(), label: label, icon: icon, color: color, specId: specId, action: action, params: params || {} };
+  }
+
+  function createDefaults() {
+    return [
+      mk('Микрофон', '🎙️', 0xFF5865F2, 'discord_mute', 'discord_mute', {}),
+      mk('Звук Discord', '🎧', 0xFF6366F1, 'discord_deafen', 'discord_deafen', {}),
+      mk('Discord', '💬', 0xFF7C3AED, 'discord_focus', 'discord_focus', {}),
+      mk('Свернуть окно', '➖', 0xFF64748B, 'window_minimize', 'window_minimize', {}),
+      mk('Размер окна', '🔲', 0xFF06B6D4, 'window_maximize', 'window_maximize', {}),
+      mk('Закрыть окно', '❌', 0xFFEF4444, 'window_close', 'window_close', {}),
+      mk('Рабочий стол', '🖥️', 0xFF3B82F6, 'show_desktop', 'show_desktop', {}),
+      mk('Alt+Tab', '🔄', 0xFF8B5CF6, 'task_switch', 'task_switch', {}),
+      mk('Play / Пауза', '⏯️', 0xFF10B981, 'media_play_pause', 'media', { command: 'play_pause' }),
+      mk('Блокировка', '🔒', 0xFFF59E0B, 'lock', 'lock', {}),
+      mk('Проводник', '📁', 0xFFF97316, 'explorer', 'explorer', {}),
+      mk('Калькулятор', '🧮', 0xFFEC4899, 'run', 'run', { target: 'calc.exe' })
+    ];
+  }
+
+  function normalizeButton(o) {
+    o = o || {};
+    return {
+      id: typeof o.id === 'string' && o.id ? o.id : uid(),
+      label: typeof o.label === 'string' ? o.label : '',
+      icon: typeof o.icon === 'string' && o.icon ? o.icon : DEFAULT_ICON,
+      color: typeof o.color === 'number' ? o.color : 0xFF3B82F6,
+      specId: typeof o.specId === 'string' ? o.specId : '',
+      action: typeof o.action === 'string' ? o.action : '',
+      params: (o.params && typeof o.params === 'object') ? o.params : {}
+    };
+  }
+
+  let buttons = [];
+  function loadButtons() {
+    const raw = LS.get(STORE_BUTTONS, null);
+    if (raw == null) {
+      const defs = createDefaults();
+      LS.set(STORE_BUTTONS, JSON.stringify(defs));
+      return defs;
+    }
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) return arr.map(normalizeButton);
+    } catch (e) {}
+    return createDefaults();
+  }
+  function saveButtons() { LS.set(STORE_BUTTONS, JSON.stringify(buttons)); }
+
+  // ---------- deck grid ----------
+  let editMode = false;
+
+  function toggleEditMode(on) {
+    editMode = !!on;
+    btnEdit.classList.toggle('active', editMode);
+    icoEdit.classList.toggle('ic-hidden', editMode);
+    icoCheck.classList.toggle('ic-hidden', !editMode);
+    modeBanner.hidden = !editMode;
+    renderGrid();
+  }
+
+  function renderGrid() {
+    grid.textContent = '';
+    grid.classList.toggle('editing', editMode);
+    buttons.forEach(function (b) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'tile';
+      el.style.background = tileGradient(b.color);
+      const ic = document.createElement('span');
+      ic.className = 'tile-icon';
+      ic.textContent = b.icon || DEFAULT_ICON;
+      const lb = document.createElement('span');
+      lb.className = 'tile-label';
+      lb.textContent = b.label || 'Кнопка';
+      const bd = document.createElement('span');
+      bd.className = 'tile-badge';
+      bd.textContent = '✎';
+      el.appendChild(ic);
+      el.appendChild(lb);
+      el.appendChild(bd);
+      bindTilePress(el, b);
+      grid.appendChild(el);
+    });
+    if (editMode || buttons.length === 0) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'tile-add';
+      add.innerHTML = '<span class="plus">+</span><span class="add-label">Добавить</span>';
+      add.addEventListener('click', function () { openEditor(null); });
+      grid.appendChild(add);
+    }
+  }
+
+  function bindTilePress(el, b) {
+    let timer = null;
+    let longFired = false;
+    let tracking = false;
+    let downX = 0, downY = 0;
+
+    function clear() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      tracking = false;
+    }
+
+    el.addEventListener('pointerdown', function (ev) {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      longFired = false;
+      downX = ev.clientX;
+      downY = ev.clientY;
+      tracking = true;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(function () {
+        timer = null;
+        if (!tracking) return;
+        tracking = false;
+        longFired = true;
+        vibrate(12);
+        openEditor(b);
+      }, 550);
+    });
+    el.addEventListener('pointermove', function (ev) {
+      if (!tracking) return;
+      if (Math.abs(ev.clientX - downX) > 12 || Math.abs(ev.clientY - downY) > 12) clear();
+    });
+    el.addEventListener('pointerup', clear);
+    el.addEventListener('pointercancel', clear);
+    el.addEventListener('pointerleave', clear);
+    el.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+    el.addEventListener('click', function () {
+      if (longFired) { longFired = false; return; }
+      if (editMode) openEditor(b);
+      else triggerAction(b, el);
+    });
+  }
+
+  async function triggerAction(b, tile) {
+    if (!token) { openConnectSheet(''); return; }
+    if (connState !== 'online') {
+      toast('Нет связи с ПК');
+      checkConnection(false);
+      return;
+    }
+    if (tile) {
+      tile.classList.remove('pulse');
+      void tile.offsetWidth;
+      tile.classList.add('pulse');
+    }
+    vibrate(8);
+    try {
+      const r = await api('/api/action', {
+        token: token, clientId: clientId, device: device, action: b.action, params: b.params || {}
+      }, 20000);
+      if (!r || !r.ok) {
+        const err = (r && r.error) || 'Не удалось выполнить действие';
+        toast(err);
+        if (err.indexOf('Неверный код') >= 0) setState('error', err);
+        return;
+      }
+      if (r.message) toast(r.message);
+    } catch (e) {
+      setState('offline');
+      toast('Нет связи с ПК');
+    }
+  }
+
+  // ---------- button editor ----------
+  let editing = null;
+  let selectedIcon = DEFAULT_ICON;
+  let selectedColor = 0xFF3B82F6;
+  let keyIdx = 0;
+  let currentSpec = SPECS[0];
+  let labelTouched = false;
+  let iconTouched = false;
+  let colorTouched = false;
+  let mods = [false, false, false, false];
+  let binding = false;
+  let iconEls = [];
+  let colorEls = [];
+  let modEls = [];
+
+  function keyIndex(name) {
+    const i = KEY_NAMES.indexOf(name);
+    return i < 0 ? 0 : i;
+  }
+
+  function indexOfSpec(specId, action, params) {
+    if (specId) {
+      for (let i = 0; i < SPECS.length; i++) if (SPECS[i].id === specId) return i;
+    }
+    const command = params && params.command ? String(params.command) : '';
+    if (action === 'media' && command.length > 0) {
+      for (let i = 0; i < SPECS.length; i++) {
+        const sp = SPECS[i];
+        if (sp.action === 'media' && String(sp.params.command || '') === command) return i;
+      }
+    }
+    if (action === 'hotkey' && params) {
+      const modsStr = params.mods || '';
+      const key = params.key || '';
+      for (let i = 0; i < SPECS.length; i++) {
+        const sp = SPECS[i];
+        if (sp.action === 'hotkey' && sp.id !== 'hotkey' &&
+            String(sp.params.mods || '') === String(modsStr) && String(sp.params.key || '') === String(key)) return i;
+      }
+    }
+    for (let i = 0; i < SPECS.length; i++) if (SPECS[i].id === action) return i;
+    return 0;
+  }
+
+  function initSelects() {
+    SPECS.forEach(function (sp, i) {
+      const o = document.createElement('option');
+      o.value = String(i);
+      o.textContent = sp.title;
+      selAction.appendChild(o);
+    });
+    KEY_LABELS.forEach(function (lb, i) {
+      const o = document.createElement('option');
+      o.value = String(i);
+      o.textContent = lb;
+      selKey.appendChild(o);
+    });
+  }
+
+  function buildColorSwatches() {
+    colorRow.textContent = '';
+    colorEls = [];
+    PALETTE.forEach(function (color) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'swatch';
+      el.style.background = hexColor(color);
+      el.setAttribute('aria-label', hexColor(color));
+      el.addEventListener('click', function () { selectColor(color, true); });
+      colorRow.appendChild(el);
+      colorEls.push({ el: el, color: color });
+    });
+  }
+
+  function styleColorSwatches() {
+    colorEls.forEach(function (c) { c.el.classList.toggle('sel', c.color === selectedColor); });
+  }
+
+  function scrollRowTo(row, el) {
+    if (!row || !el) return;
+    const rr = row.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    const delta = (er.left + er.width / 2) - (rr.left + rr.width / 2);
+    const target = Math.max(0, row.scrollLeft + delta);
+    try { row.scrollTo({ left: target, behavior: 'smooth' }); } catch (e) { row.scrollLeft = target; }
+  }
+
+  function scrollColorIntoView() {
+    for (let i = 0; i < colorEls.length; i++) {
+      if (colorEls[i].color === selectedColor) { scrollRowTo(colorRow, colorEls[i].el); break; }
+    }
+  }
+
+  function buildIconChips() {
+    iconRow.textContent = '';
+    iconEls = [];
+    const icons = ICONS.slice();
+    if (selectedIcon && icons.indexOf(selectedIcon) < 0) icons.unshift(selectedIcon);
+    icons.forEach(function (icon) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'icon-chip';
+      el.textContent = icon;
+      el.addEventListener('click', function () { selectIcon(icon, true); });
+      iconRow.appendChild(el);
+      iconEls.push({ el: el, icon: icon });
+    });
+  }
+
+  function styleIconChips() {
+    iconEls.forEach(function (c) { c.el.classList.toggle('sel', c.icon === selectedIcon); });
+  }
+
+  function scrollIconIntoView() {
+    for (let i = 0; i < iconEls.length; i++) {
+      if (iconEls[i].icon === selectedIcon) { scrollRowTo(iconRow, iconEls[i].el); break; }
+    }
+  }
+
+  function selectIcon(icon, user) {
+    selectedIcon = icon || DEFAULT_ICON;
+    if (user) iconTouched = true;
+    styleIconChips();
+    scrollIconIntoView();
+    updatePreview();
+  }
+
+  function selectColor(color, user) {
+    selectedColor = color;
+    if (user) colorTouched = true;
+    styleColorSwatches();
+    scrollColorIntoView();
+    updatePreview();
+  }
+
+  function initMods() {
+    modEls = Array.prototype.slice.call(modRow.querySelectorAll('.mod-chip'));
+    modEls.forEach(function (el, i) {
+      el.addEventListener('click', function () {
+        mods[i] = !mods[i];
+        updateModChips();
+      });
+    });
+  }
+
+  function updateModChips() {
+    modEls.forEach(function (el, i) { el.classList.toggle('sel', !!mods[i]); });
+  }
+
+  function anyMod() { return mods.some(Boolean); }
+
+  function parseHotkeyParams(params) {
+    mods = [false, false, false, false];
+    const modsStr = params && params.mods ? String(params.mods) : '';
+    if (modsStr.length > 0) {
+      modsStr.split(',').forEach(function (part) {
+        const m = part.trim().toLowerCase();
+        for (let i = 0; i < MOD_NAMES.length; i++) if (MOD_NAMES[i] === m) mods[i] = true;
+      });
+    }
+    let key = params && params.key ? String(params.key) : 'M';
+    if (!key) key = 'M';
+    keyIdx = keyIndex(key.toUpperCase());
+  }
+
+  function updatePreview() {
+    const label = etLabel.value.trim() || 'Кнопка';
+    previewIcon.textContent = selectedIcon || DEFAULT_ICON;
+    previewLabel.textContent = label;
+    preview.style.background = tileGradient(selectedColor);
+  }
+
+  function applySpec(spec, fromUser) {
+    binding = true;
+    currentSpec = spec;
+    const pos = SPECS.indexOf(spec);
+    if (Number(selAction.value) !== pos) selAction.value = String(pos);
+    if (!labelTouched || etLabel.value.trim().length === 0) etLabel.value = spec.defaultLabel;
+    if (!iconTouched) {
+      selectedIcon = spec.defaultIcon;
+      styleIconChips();
+      scrollIconIntoView();
+    }
+    if (!colorTouched) {
+      selectedColor = spec.defaultColor;
+      styleColorSwatches();
+      scrollColorIntoView();
+    }
+    if (fromUser && !editing) {
+      if (spec.paramKind === KIND_RUN) {
+        if (etTarget.value.trim().length === 0) etTarget.value = 'notepad.exe';
+        if (etWindow.value.trim().length === 0) etWindow.value = 'notepad';
+      } else if (spec.paramKind === KIND_HOTKEY) {
+        if (!anyMod()) mods[0] = true;
+        if (keyIdx === 0) {
+          keyIdx = keyIndex('M');
+          selKey.value = String(keyIdx);
+        }
+      }
+    }
+    binding = false;
+    paramsRun.hidden = spec.paramKind !== KIND_RUN;
+    paramsHotkey.hidden = spec.paramKind !== KIND_HOTKEY;
+    actionHint.textContent = spec.hint;
+    updateModChips();
+    updatePreview();
+  }
+
+  function openEditor(b) {
+    editing = b || null;
+    labelTouched = !!editing;
+    iconTouched = !!editing;
+    colorTouched = !!editing;
+    mods = [false, false, false, false];
+    editorTitle.textContent = editing ? 'Изменить кнопку' : 'Новая кнопка';
+    btnDelete.hidden = !editing;
+    let specIdx;
+    if (editing) {
+      etLabel.value = editing.label || '';
+      selectedIcon = editing.icon || DEFAULT_ICON;
+      selectedColor = typeof editing.color === 'number' ? editing.color : 0xFF3B82F6;
+      specIdx = indexOfSpec(editing.specId, editing.action, editing.params || {});
+      etTarget.value = (editing.params && editing.params.target) || '';
+      etWindow.value = (editing.params && editing.params.window) || '';
+      parseHotkeyParams(editing.params || {});
+    } else {
+      specIdx = 0;
+      etLabel.value = SPECS[0].defaultLabel;
+      selectedIcon = SPECS[0].defaultIcon;
+      selectedColor = SPECS[0].defaultColor;
+      etTarget.value = '';
+      etWindow.value = '';
+      keyIdx = 0;
+    }
+    currentSpec = SPECS[specIdx];
+    buildIconChips();
+    styleIconChips();
+    styleColorSwatches();
+    updateModChips();
+    binding = true;
+    selAction.value = String(specIdx);
+    selKey.value = String(keyIdx);
+    binding = false;
+    applySpec(currentSpec, false);
+    openSheet(editorOverlay);
+    editorBody.scrollTop = 0;
+    requestAnimationFrame(function () {
+      editorBody.scrollTop = 0;
+      scrollIconIntoView();
+      scrollColorIntoView();
+    });
+  }
+
+  function saveEditor() {
+    const label = etLabel.value.trim();
+    if (!label) { toast('Введите название кнопки'); etLabel.focus(); return; }
+    const spec = currentSpec;
+    const params = {};
+    if (spec.paramKind === KIND_RUN) {
+      const target = etTarget.value.trim();
+      if (!target) { toast('Укажите программу, файл или ссылку'); etTarget.focus(); return; }
+      params.target = target;
+      const win = etWindow.value.trim();
+      if (win.length > 0) params.window = win;
+      if (editing && editing.params && editing.params.args) params.args = editing.params.args;
+    } else if (spec.paramKind === KIND_HOTKEY) {
+      const selected = [];
+      for (let i = 0; i < MOD_NAMES.length; i++) if (mods[i]) selected.push(MOD_NAMES[i]);
+      params.mods = selected.join(',');
+      params.key = KEY_NAMES[keyIdx] || 'A';
+    } else {
+      Object.keys(spec.params).forEach(function (k) { params[k] = spec.params[k]; });
+    }
+    const btn = editing || { id: uid(), label: '', icon: DEFAULT_ICON, color: 0xFF3B82F6, specId: '', action: '', params: {} };
+    btn.label = label;
+    btn.icon = selectedIcon;
+    btn.color = selectedColor;
+    btn.specId = spec.id;
+    btn.action = spec.action;
+    btn.params = params;
+    const idx = buttons.findIndex(function (x) { return x.id === btn.id; });
+    const added = idx < 0;
+    if (added) buttons.push(btn);
+    else buttons[idx] = btn;
+    saveButtons();
+    renderGrid();
+    closeSheet(editorOverlay);
+    toast(added ? 'Кнопка добавлена' : 'Кнопка сохранена');
+  }
+
+  function deleteEditing() {
+    if (!editing) return;
+    const id = editing.id;
+    buttons = buttons.filter(function (x) { return x.id !== id; });
+    saveButtons();
+    renderGrid();
+    closeSheet(editorOverlay);
+    toast('Кнопка удалена');
+  }
+
+  // ---------- events ----------
+  function bindEvents() {
+    btnEdit.addEventListener('click', function () { toggleEditMode(!editMode); });
+    btnSettings.addEventListener('click', function () { openConnectSheet(''); });
+    offlineBanner.addEventListener('click', function () { openConnectSheet(''); });
+
+    btnConnectClose.addEventListener('click', function () { closeSheet(connectOverlay); });
+    btnConnectCancel.addEventListener('click', function () { closeSheet(connectOverlay); });
+    btnConnectSubmit.addEventListener('click', submitConnect);
+    etCode.addEventListener('input', function () {
+      const v = etCode.value.replace(/\D/g, '').slice(0, 6);
+      if (v !== etCode.value) etCode.value = v;
+    });
+    etCode.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); submitConnect(); }
+    });
+
+    etLabel.addEventListener('input', function () {
+      if (binding) return;
+      labelTouched = true;
+      updatePreview();
+    });
+    selAction.addEventListener('change', function () {
+      if (binding) return;
+      const sp = SPECS[Number(selAction.value)];
+      if (!sp || sp === currentSpec) return;
+      applySpec(sp, true);
+    });
+    selKey.addEventListener('change', function () {
+      if (binding) return;
+      keyIdx = Number(selKey.value) || 0;
+    });
+
+    btnCancel.addEventListener('click', function () { closeSheet(editorOverlay); });
+    btnSave.addEventListener('click', saveEditor);
+    btnDelete.addEventListener('click', deleteEditing);
+
+    connectOverlay.addEventListener('click', function (ev) {
+      if (ev.target === connectOverlay) closeSheet(connectOverlay);
+    });
+    editorOverlay.addEventListener('click', function (ev) {
+      if (ev.target === editorOverlay) closeSheet(editorOverlay);
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && token) checkConnection(false);
+    });
+  }
+
+  // ---------- init ----------
+  buttons = loadButtons();
+  initSelects();
+  buildColorSwatches();
+  initMods();
+  bindEvents();
+  renderGrid();
+
+  const qrCode = takeHashCode();
+  if (qrCode.length >= 4) {
+    autoConnect(qrCode);
+  } else if (!token) {
+    setState('offline');
+    setTimeout(function () { if (connState !== 'online') openConnectSheet(''); }, 450);
+  } else {
+    setState('connecting');
+    checkConnection(true);
+  }
+  pingTick();
+})();

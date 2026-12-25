@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+CSC="/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+mkdir -p ../dist
+"$CSC" -nologo -target:exe -platform:x64 -optimize+ -codepage:65001 -utf8output \
+  "-out:..\\dist\\PCDeck.Server.exe" \
+  -r:System.dll -r:System.Core.dll -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Web.Extensions.dll \
+  "-resource:src\\web\\index.html,PcDeck.web.index.html" \
+  "-resource:src\\web\\app.css,PcDeck.web.app.css" \
+  "-resource:src\\web\\app.js,PcDeck.web.app.js" \
+  "src\\Program.cs" "src\\ServerConfig.cs" "src\\NetInfo.cs" "src\\DeckServer.cs" "src\\WinActions.cs" "src\\TrayUi.cs" "src\\WebServer.cs" "src\\QrCode.cs"
+echo "BUILT: ../dist/PCDeck.Server.exe"

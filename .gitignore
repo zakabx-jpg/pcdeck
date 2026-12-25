@@ -1,0 +1,6 @@
+# local build output and signing secrets
+android/build/
+android/keystore/
+pc-server/test/probe/
+pc-server/test/qrprobe/
+*.idsig
