@@ -32,7 +32,7 @@ public abstract class SheetDialog extends Dialog {
             lp.width = WindowManager.LayoutParams.MATCH_PARENT;
             lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
             lp.gravity = Gravity.BOTTOM;
-            lp.dimAmount = 0.62f;
+            lp.dimAmount = 0.72f;
             w.setAttributes(lp);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
@@ -53,17 +53,33 @@ public abstract class SheetDialog extends Dialog {
         decor.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
             @Override
             public void onGlobalLayout() {
-                Rect r = new Rect();
-                decor.getWindowVisibleDisplayFrame(r);
-                int visibleH = r.height();
-                int avail = availableHeight();
-                int target = baseHeight;
-                if (visibleH > 0 && visibleH < avail - Ui.dp(getContext(), 120)) {
-                    target = Math.min(baseHeight, Math.max(Ui.dp(getContext(), 280), visibleH - Ui.dp(getContext(), 8)));
-                }
-                applyWindowHeight(target);
+                updateWindowHeight(decor);
             }
         });
+        decor.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                v.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        updateWindowHeight(decor);
+                    }
+                });
+                return v.onApplyWindowInsets(insets);
+            }
+        });
+    }
+
+    private void updateWindowHeight(View decor) {
+        Rect r = new Rect();
+        decor.getWindowVisibleDisplayFrame(r);
+        int visibleH = r.height();
+        int avail = availableHeight();
+        int target = baseHeight;
+        if (visibleH > 0 && visibleH < avail - Ui.dp(getContext(), 120)) {
+            target = Math.min(baseHeight, Math.max(Ui.dp(getContext(), 280), visibleH - Ui.dp(getContext(), 8)));
+        }
+        applyWindowHeight(target);
     }
 
     private void applyWindowHeight(int h) {
@@ -74,7 +90,7 @@ public abstract class SheetDialog extends Dialog {
         lp.width = WindowManager.LayoutParams.MATCH_PARENT;
         lp.height = h;
         lp.gravity = Gravity.BOTTOM;
-        lp.dimAmount = 0.62f;
+        lp.dimAmount = 0.72f;
         w.setAttributes(lp);
     }
 

@@ -622,7 +622,7 @@ namespace PcDeck
             AddStatic("/app.js", "application/javascript; charset=utf-8", LoadResource("PcDeck.web.app.js"), null);
 
             string manifest = "{\"name\":\"PC Deck\",\"short_name\":\"PC Deck\",\"start_url\":\"/\",\"display\":\"standalone\"," +
-                "\"background_color\":\"#0B0F14\",\"theme_color\":\"#0B0F14\",\"icons\":[" +
+                "\"background_color\":\"#05070A\",\"theme_color\":\"#05070A\",\"icons\":[" +
                 "{\"src\":\"/icon-192.png\",\"sizes\":\"192x192\",\"type\":\"image/png\"}," +
                 "{\"src\":\"/icon-512.png\",\"sizes\":\"512x512\",\"type\":\"image/png\"}]}";
             AddStatic("/manifest.webmanifest", "application/manifest+json; charset=utf-8", Encoding.UTF8.GetBytes(manifest), null);
@@ -646,20 +646,20 @@ namespace PcDeck
                     using (GraphicsPath path = IconFactory.RoundedRect(rect, size * 0.24f))
                     using (LinearGradientBrush brush = new LinearGradientBrush(
                         new Rectangle(0, 0, size, size),
-                        Color.FromArgb(0x34, 0xD3, 0x99), Color.FromArgb(0x10, 0xB9, 0x81), 45f))
+                        Color.FromArgb(0x66, 0xD4, 0xFF), Color.FromArgb(0x2B, 0x7F, 0xD4), 45f))
                     {
                         g.FillPath(brush, path);
                     }
                     using (SolidBrush white = new SolidBrush(Color.White))
                     {
-                        float r = size * 0.075f;
-                        float[] xs = new float[] { size * 0.33f, size * 0.5f, size * 0.67f };
-                        float[] ys = new float[] { size * 0.40f, size * 0.60f };
-                        foreach (float y in ys)
+                        float scale = size / 108f;
+                        int[] xs = new int[] { 35, 49, 63 };
+                        int[] ys = new int[] { 40, 58 };
+                        foreach (int y in ys)
                         {
-                            foreach (float x in xs)
+                            foreach (int x in xs)
                             {
-                                g.FillEllipse(white, x - r, y - r, r * 2f, r * 2f);
+                                g.FillRectangle(white, x * scale, y * scale, 10f * scale, 10f * scale);
                             }
                         }
                     }

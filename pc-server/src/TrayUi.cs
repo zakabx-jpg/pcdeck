@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Windows.Forms;
@@ -11,16 +12,30 @@ namespace PcDeck
 {
     internal static class Theme
     {
-        public static readonly Color Bg = Color.FromArgb(11, 15, 20);
-        public static readonly Color Panel = Color.FromArgb(21, 27, 36);
-        public static readonly Color ButtonBg = Color.FromArgb(30, 42, 54);
-        public static readonly Color ButtonHover = Color.FromArgb(38, 54, 72);
-        public static readonly Color LogBg = Color.FromArgb(10, 15, 21);
-        public static readonly Color Text = Color.FromArgb(248, 250, 252);
-        public static readonly Color Muted = Color.FromArgb(148, 163, 184);
-        public static readonly Color Accent = Color.FromArgb(52, 211, 153);
-        public static readonly Color AccentDark = Color.FromArgb(16, 185, 129);
-        public static readonly Color LogText = Color.FromArgb(203, 213, 225);
+        public static readonly Color Bg = Color.FromArgb(5, 7, 10);
+        public static readonly Color Card = Color.FromArgb(13, 17, 22);
+        public static readonly Color CardHi = Color.FromArgb(17, 22, 29);
+        public static readonly Color Field = Color.FromArgb(11, 15, 20);
+        public static readonly Color LogBg = Color.FromArgb(6, 9, 13);
+        public static readonly Color Text = Color.FromArgb(243, 246, 248);
+        public static readonly Color Text2 = Color.FromArgb(152, 163, 175);
+        public static readonly Color Muted = Color.FromArgb(95, 107, 119);
+        public static readonly Color Accent = Color.FromArgb(106, 211, 255);
+        public static readonly Color Accent2 = Color.FromArgb(46, 159, 230);
+        public static readonly Color OnAccent = Color.FromArgb(4, 18, 28);
+        public static readonly Color Lime = Color.FromArgb(168, 240, 106);
+        public static readonly Color Amber = Color.FromArgb(255, 194, 102);
+        public static readonly Color Danger = Color.FromArgb(255, 107, 107);
+        public static readonly Color LogText = Color.FromArgb(170, 182, 194);
+        public static readonly Color Line = Color.FromArgb(19, 255, 255, 255);
+        public static readonly Color Line2 = Color.FromArgb(36, 255, 255, 255);
+
+        public const string MonoFamily = "Consolas";
+
+        public static Font Mono(float size, FontStyle style)
+        {
+            return new Font(MonoFamily, size, style);
+        }
     }
 
     internal static class IconFactory
@@ -52,20 +67,21 @@ namespace PcDeck
                     g.Clear(Color.Transparent);
                     RectangleF rect = new RectangleF(0, 0, size - 0.01f, size - 0.01f);
                     using (GraphicsPath path = RoundedRect(rect, size * 0.24f))
-                    using (LinearGradientBrush brush = new LinearGradientBrush(new Rectangle(0, 0, size, size), Theme.Accent, Theme.AccentDark, 45f))
+                    using (LinearGradientBrush brush = new LinearGradientBrush(new Rectangle(0, 0, size, size),
+                        Color.FromArgb(0x66, 0xD4, 0xFF), Color.FromArgb(0x2B, 0x7F, 0xD4), 45f))
                     {
                         g.FillPath(brush, path);
                     }
+                    float scale = size / 108f;
                     using (SolidBrush white = new SolidBrush(Color.White))
                     {
-                        float r = size * 0.075f;
-                        float[] xs = new float[] { size * 0.33f, size * 0.5f, size * 0.67f };
-                        float[] ys = new float[] { size * 0.40f, size * 0.60f };
-                        foreach (float y in ys)
+                        int[] xs = new int[] { 35, 49, 63 };
+                        int[] ys = new int[] { 40, 58 };
+                        foreach (int y in ys)
                         {
-                            foreach (float x in xs)
+                            foreach (int x in xs)
                             {
-                                g.FillEllipse(white, x - r, y - r, r * 2f, r * 2f);
+                                g.FillRectangle(white, x * scale, y * scale, 10 * scale, 10 * scale);
                             }
                         }
                     }
@@ -83,6 +99,109 @@ namespace PcDeck
                     DestroyIcon(h);
                 }
             }
+        }
+    }
+
+    internal enum MonoButtonKind
+    {
+        Accent,
+        Neutral,
+        Danger
+    }
+
+    internal class MonoButton : Control
+    {
+        public MonoButtonKind Kind;
+
+        private bool hover;
+
+        public MonoButton(MonoButtonKind kind)
+        {
+            Kind = kind;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            BackColor = Theme.Card;
+            Font = Theme.Mono(8.5f, FontStyle.Bold);
+            ForeColor = Theme.Text;
+            Cursor = Cursors.Hand;
+            TabStop = false;
+            TextChanged += delegate { Invalidate(); };
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            hover = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            hover = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            if (!Enabled) { hover = false; Cursor = Cursors.Default; }
+            else Cursor = Cursors.Hand;
+            Invalidate();
+            base.OnEnabledChanged(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(BackColor);
+            RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
+            Color fill, border, text;
+            if (!Enabled)
+            {
+                fill = Color.FromArgb(6, 255, 255, 255);
+                border = Theme.Line;
+                text = Theme.Muted;
+            }
+            else if (Kind == MonoButtonKind.Accent)
+            {
+                fill = hover ? Color.FromArgb(36, 106, 211, 255) : Color.FromArgb(22, 106, 211, 255);
+                border = Color.FromArgb(hover ? 160 : 96, 106, 211, 255);
+                text = Theme.Accent;
+            }
+            else if (Kind == MonoButtonKind.Danger)
+            {
+                fill = hover ? Color.FromArgb(30, 255, 107, 107) : Color.FromArgb(12, 255, 107, 107);
+                border = Color.FromArgb(hover ? 140 : 78, 255, 107, 107);
+                text = Theme.Danger;
+            }
+            else
+            {
+                fill = hover ? Color.FromArgb(22, 255, 255, 255) : Color.FromArgb(9, 255, 255, 255);
+                border = Theme.Line2;
+                text = hover ? Theme.Text : Theme.Text2;
+            }
+            using (GraphicsPath path = IconFactory.RoundedRect(r, 11f))
+            {
+                using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, path);
+                using (Pen p = new Pen(border, 1f)) g.DrawPath(p, path);
+            }
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            using (SolidBrush tb = new SolidBrush(text))
+            using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
+            {
+                sf.Alignment = StringAlignment.Center;
+                sf.LineAlignment = StringAlignment.Center;
+                sf.FormatFlags |= StringFormatFlags.NoWrap;
+                g.DrawString(Text, Font, tb, new RectangleF(0, 0.5f, Width, Height), sf);
+            }
+        }
+    }
+
+    internal class BufferedListBox : ListBox
+    {
+        public BufferedListBox()
+        {
+            DoubleBuffered = true;
         }
     }
 
@@ -387,28 +506,89 @@ namespace PcDeck
 
     public class MainForm : Form
     {
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr hWnd, string appName, string idList);
+
+        private const int MarginX = 24;
+        private const int CardW = 432;
+        private const int ClientW = 480;
+        private const int ClientH = 764;
+        private const int Card1Top = 76;
+        private const int Card1H = 152;
+        private const int Card2Top = 240;
+        private const int Card2H = 168;
+        private const int ProgCaptionTop = 424;
+        private const int ProgTop = 444;
+        private const int ProgH = 140;
+        private const int LogCaptionTop = 600;
+        private const int LogTop = 620;
+        private const int LogH = 118;
+        private const int UpdateTop = 82;
+        private const int UpdateH = 42;
+        private const int UpdateShift = 52;
+        private const int QrSize = 132;
+
+        private static readonly string[][] LedDigits = new string[][]
+        {
+            new string[] { "01110", "10001", "10001", "10001", "10001", "10001", "01110" },
+            new string[] { "00100", "01100", "00100", "00100", "00100", "00100", "01110" },
+            new string[] { "01110", "10001", "00001", "00010", "00100", "01000", "11111" },
+            new string[] { "01110", "10001", "00001", "00110", "00001", "10001", "01110" },
+            new string[] { "00010", "00110", "01010", "10010", "11111", "00010", "00010" },
+            new string[] { "11111", "10000", "11110", "00001", "00001", "10001", "01110" },
+            new string[] { "01110", "10000", "11110", "10001", "10001", "10001", "01110" },
+            new string[] { "11111", "00001", "00010", "00100", "01000", "01000", "01000" },
+            new string[] { "01110", "10001", "10001", "01110", "10001", "10001", "01110" },
+            new string[] { "01110", "10001", "10001", "01111", "00001", "00001", "01110" }
+        };
+
         private readonly ServerConfig config;
         private readonly List<string> recentLogs = new List<string>();
-        private Label lblDevices;
-        private Label lblWeb;
-        private ToolTip webTip;
-        private Panel qrPanel;
-        private PictureBox picQr;
-        private TextBox txtLog;
-        private Button btnCopy;
+        private readonly List<Font> ownedFonts = new List<Font>();
+        private readonly Stopwatch animClock = Stopwatch.StartNew();
+
+        private Font fCaption;
+        private Font fSub;
+        private Font fStatus;
+        private Font fDevices;
+        private Font fIp;
+        private Font fWeb;
+        private Font fHintNum;
+        private Font fHint;
+        private Font fBanner;
+        private Font fName;
+        private Font fPath;
+        private Font fEmpty;
+        private Font fEmoji;
+        private Font fLog;
+
+        private MonoButton btnCopy;
         private Timer copyTimer;
         private ListBox listPrograms;
-        private Label lblProgramsEmpty;
-        private Button btnAddProgram;
-        private Button btnRemoveProgram;
-        private Font emojiFont;
-        private Font progNameFont;
-        private Font progPathFont;
-        private Button btnUpdate;
-        private List<Control> shiftOnUpdate;
-        private const int UpdateBannerTop = 82;
-        private const int UpdateBannerHeight = 42;
-        private const int UpdateBannerShift = 52;
+        private MonoButton btnAddProgram;
+        private MonoButton btnRemoveProgram;
+        private TextBox txtLog;
+        private Timer cursorTimer;
+        private Timer backdropTimer;
+        private ToolTip tips;
+        private Bitmap backdropCache;
+        private float animTime;
+
+        private string ipText = "IP не определён";
+        private string webText = "Веб-пульт запускается…";
+        private Color webColor = Theme.Muted;
+        private Bitmap qrBitmap;
+        private int authCount;
+        private int programsCount;
+        private bool updateVisible;
+        private bool updateHover;
+        private string updateUrl = "";
+        private string updateText = "";
+        private int contentShift;
+        private bool cursorOn = true;
 
         public event Action ProgramsChanged;
 
@@ -418,139 +598,46 @@ namespace PcDeck
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             SuspendLayout();
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
 
             Text = "PC Deck Server";
-            ClientSize = new Size(480, 764);
+            ClientSize = new Size(ClientW, ClientH);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Theme.Bg;
             ForeColor = Theme.Text;
-            Font = new Font("Segoe UI", 9.75f);
+            Font = Theme.Mono(9f, FontStyle.Regular);
             DoubleBuffered = true;
+            SetStyle(ControlStyles.UserPaint, true);
 
-            Label lblTitle = MakeLabel("PC DECK", 20f, FontStyle.Bold, Theme.Text, 24, 16);
-            Controls.Add(lblTitle);
-            Label lblSub = MakeLabel("Пульт управления компьютером с телефона", 9.5f, FontStyle.Regular, Theme.Muted, 26, 54);
-            Controls.Add(lblSub);
-
-            Panel card = new Panel();
-            card.BackColor = Theme.Panel;
-            card.Location = new Point(24, 92);
-            card.Size = new Size(432, 162);
-            card.Resize += delegate { ApplyRounded(card, 18); };
-            Controls.Add(card);
-
-            Label lblStatus = MakeLabel("●  СЕРВЕР ЗАПУЩЕН", 8.25f, FontStyle.Bold, Theme.Accent, 20, 16);
-            card.Controls.Add(lblStatus);
-
-            Label lblCodeCaption = MakeLabel("КОД ПОДКЛЮЧЕНИЯ", 8.25f, FontStyle.Bold, Theme.Muted, 20, 44);
-            card.Controls.Add(lblCodeCaption);
-
-            Label lblToken = MakeLabel(config.Token, 28f, FontStyle.Bold, Theme.Text, 18, 58);
-            lblToken.Font = new Font("Consolas", 28f, FontStyle.Bold);
-            card.Controls.Add(lblToken);
-
-            btnCopy = new Button();
-            btnCopy.Text = "Копировать";
-            btnCopy.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-            btnCopy.ForeColor = Theme.Accent;
-            btnCopy.BackColor = Theme.ButtonBg;
-            btnCopy.FlatStyle = FlatStyle.Flat;
-            btnCopy.FlatAppearance.BorderSize = 0;
-            btnCopy.FlatAppearance.MouseOverBackColor = Theme.ButtonHover;
-            btnCopy.FlatAppearance.MouseDownBackColor = Theme.ButtonHover;
-            btnCopy.Location = new Point(298, 74);
-            btnCopy.Size = new Size(114, 36);
-            btnCopy.Cursor = Cursors.Hand;
-            btnCopy.TabStop = false;
-            btnCopy.Click += delegate { CopyTokenFromUi(); };
-            card.Controls.Add(btnCopy);
-
-            lblDevices = MakeLabel("Подключено устройств: 0", 10f, FontStyle.Regular, Theme.Text, 20, 122);
-            card.Controls.Add(lblDevices);
-
-            Panel info = new Panel();
-            info.BackColor = Theme.Panel;
-            info.Location = new Point(24, 270);
-            info.Size = new Size(432, 168);
-            info.Resize += delegate { ApplyRounded(info, 18); };
-            Controls.Add(info);
+            fCaption = Own(Theme.Mono(8.25f, FontStyle.Bold));
+            fSub = Own(Theme.Mono(8.25f, FontStyle.Regular));
+            fStatus = Own(Theme.Mono(8.75f, FontStyle.Bold));
+            fDevices = Own(Theme.Mono(8.25f, FontStyle.Regular));
+            fIp = Own(Theme.Mono(10f, FontStyle.Bold));
+            fWeb = Own(Theme.Mono(9.25f, FontStyle.Bold));
+            fHintNum = Own(Theme.Mono(8.25f, FontStyle.Bold));
+            fHint = Own(Theme.Mono(8.25f, FontStyle.Regular));
+            fBanner = Own(Theme.Mono(9f, FontStyle.Bold));
+            fName = Own(Theme.Mono(9.75f, FontStyle.Bold));
+            fPath = Own(Theme.Mono(8f, FontStyle.Regular));
+            fEmpty = Own(Theme.Mono(9f, FontStyle.Regular));
+            fEmoji = Own(new Font("Segoe UI Emoji", 12f));
+            fLog = Own(Theme.Mono(9f, FontStyle.Regular));
 
             List<string> ips = NetInfo.GetLocalIPv4();
-            string ipText;
-            if (ips.Count == 0)
-            {
-                ipText = "IP не определён";
-            }
-            else
-            {
-                ipText = "IP:  " + ips[0] + ":" + config.Port;
-            }
-            Label lblIp = new Label();
-            lblIp.Text = ipText;
-            lblIp.Font = new Font("Segoe UI", 9.75f, FontStyle.Bold);
-            lblIp.ForeColor = Theme.Text;
-            lblIp.BackColor = Color.Transparent;
-            lblIp.Location = new Point(20, 12);
-            lblIp.Size = new Size(236, 22);
-            lblIp.AutoSize = false;
-            lblIp.AutoEllipsis = true;
-            ToolTip tip = new ToolTip();
-            if (ips.Count > 1) tip.SetToolTip(lblIp, "Все адреса компьютера:\n" + string.Join("\n", ips.ToArray()));
-            info.Controls.Add(lblIp);
+            if (ips.Count > 0) ipText = ips[0] + ":" + config.Port;
 
-            lblWeb = new Label();
-            lblWeb.Text = "Веб-пульт запускается…";
-            lblWeb.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-            lblWeb.ForeColor = Theme.Muted;
-            lblWeb.BackColor = Color.Transparent;
-            lblWeb.Location = new Point(20, 34);
-            lblWeb.Size = new Size(236, 22);
-            lblWeb.AutoSize = false;
-            lblWeb.AutoEllipsis = true;
-            webTip = new ToolTip();
-            info.Controls.Add(lblWeb);
+            btnCopy = new MonoButton(MonoButtonKind.Accent);
+            btnCopy.Text = "КОПИРОВАТЬ";
+            btnCopy.Size = new Size(116, 34);
+            btnCopy.Click += delegate { CopyTokenFromUi(); };
+            Controls.Add(btnCopy);
 
-            qrPanel = new Panel();
-            qrPanel.BackColor = Color.White;
-            qrPanel.Location = new Point(268, 10);
-            qrPanel.Size = new Size(148, 148);
-            qrPanel.Resize += delegate { ApplyRounded(qrPanel, 14); };
-            picQr = new PictureBox();
-            picQr.BackColor = Color.White;
-            picQr.Location = new Point(0, 0);
-            picQr.Size = new Size(148, 148);
-            picQr.SizeMode = PictureBoxSizeMode.CenterImage;
-            picQr.TabStop = false;
-            ToolTip qrTip = new ToolTip();
-            qrTip.SetToolTip(picQr, "Наведите камеру iPhone на QR-код — Safari откроет веб-пульт и подключится автоматически.");
-            qrPanel.Controls.Add(picQr);
-            info.Controls.Add(qrPanel);
-
-            info.Controls.Add(MakeLabel("1. Телефон и ПК — в одной сети Wi-Fi.", 8.5f, FontStyle.Regular, Theme.Muted, 20, 62));
-            info.Controls.Add(MakeLabel("2. iPhone: наведите камеру на QR-код.", 8.5f, FontStyle.Regular, Theme.Muted, 20, 84));
-            info.Controls.Add(MakeLabel("3. Android: PCDeck.apk → «Найти ПК».", 8.5f, FontStyle.Regular, Theme.Muted, 20, 106));
-            info.Controls.Add(MakeLabel("4. Брандмауэр: разрешите доступ.", 8.5f, FontStyle.Regular, Theme.Muted, 20, 128));
-
-            Label lblProgCaption = MakeLabel("ПРОГРАММЫ НА ТЕЛЕФОНЕ", 8.25f, FontStyle.Bold, Theme.Muted, 26, 452);
-            Controls.Add(lblProgCaption);
-
-            Panel progPanel = new Panel();
-            progPanel.BackColor = Theme.Panel;
-            progPanel.Location = new Point(24, 474);
-            progPanel.Size = new Size(432, 144);
-            progPanel.Resize += delegate { ApplyRounded(progPanel, 18); };
-            Controls.Add(progPanel);
-
-            emojiFont = new Font("Segoe UI Emoji", 13f);
-            progNameFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-            progPathFont = new Font("Segoe UI", 7.75f);
-
-            listPrograms = new ListBox();
-            listPrograms.Location = new Point(10, 8);
-            listPrograms.Size = new Size(412, 76);
-            listPrograms.BackColor = Theme.Panel;
+            listPrograms = new BufferedListBox();
+            listPrograms.Size = new Size(412, 78);
+            listPrograms.BackColor = Theme.Card;
             listPrograms.ForeColor = Theme.Text;
             listPrograms.BorderStyle = BorderStyle.None;
             listPrograms.DrawMode = DrawMode.OwnerDrawFixed;
@@ -560,66 +647,21 @@ namespace PcDeck
             listPrograms.TabStop = false;
             listPrograms.DrawItem += DrawProgramItem;
             listPrograms.SelectedIndexChanged += delegate { UpdateProgramButtons(); };
-            progPanel.Controls.Add(listPrograms);
+            listPrograms.HandleCreated += delegate { try { SetWindowTheme(listPrograms.Handle, "DarkMode_Explorer", null); } catch { } };
+            Controls.Add(listPrograms);
 
-            lblProgramsEmpty = new Label();
-            lblProgramsEmpty.Text = "Пока пусто — нажмите «Добавить программу…»";
-            lblProgramsEmpty.Font = new Font("Segoe UI", 8.75f);
-            lblProgramsEmpty.ForeColor = Theme.Muted;
-            lblProgramsEmpty.BackColor = Color.Transparent;
-            lblProgramsEmpty.AutoSize = true;
-            lblProgramsEmpty.UseMnemonic = false;
-            lblProgramsEmpty.Location = new Point(16, 34);
-            progPanel.Controls.Add(lblProgramsEmpty);
-            lblProgramsEmpty.BringToFront();
-
-            btnAddProgram = new Button();
-            btnAddProgram.Text = "+  Добавить программу…";
-            btnAddProgram.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-            btnAddProgram.ForeColor = Theme.Accent;
-            btnAddProgram.BackColor = Theme.ButtonBg;
-            btnAddProgram.FlatStyle = FlatStyle.Flat;
-            btnAddProgram.FlatAppearance.BorderSize = 0;
-            btnAddProgram.FlatAppearance.MouseOverBackColor = Theme.ButtonHover;
-            btnAddProgram.FlatAppearance.MouseDownBackColor = Theme.ButtonHover;
-            btnAddProgram.Location = new Point(12, 94);
-            btnAddProgram.Size = new Size(218, 38);
-            btnAddProgram.Cursor = Cursors.Hand;
-            btnAddProgram.TabStop = false;
+            btnAddProgram = new MonoButton(MonoButtonKind.Accent);
+            btnAddProgram.Text = "+  ДОБАВИТЬ ПРОГРАММУ…";
+            btnAddProgram.Size = new Size(214, 36);
             btnAddProgram.Click += delegate { AddProgramsFromDialog(); };
-            progPanel.Controls.Add(btnAddProgram);
+            Controls.Add(btnAddProgram);
 
-            btnRemoveProgram = new Button();
-            btnRemoveProgram.Text = "Удалить";
-            btnRemoveProgram.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-            btnRemoveProgram.ForeColor = Color.FromArgb(248, 113, 113);
-            btnRemoveProgram.BackColor = Theme.ButtonBg;
-            btnRemoveProgram.FlatStyle = FlatStyle.Flat;
-            btnRemoveProgram.FlatAppearance.BorderSize = 0;
-            btnRemoveProgram.FlatAppearance.MouseOverBackColor = Theme.ButtonHover;
-            btnRemoveProgram.FlatAppearance.MouseDownBackColor = Theme.ButtonHover;
-            btnRemoveProgram.Location = new Point(240, 94);
-            btnRemoveProgram.Size = new Size(180, 38);
-            btnRemoveProgram.Cursor = Cursors.Hand;
-            btnRemoveProgram.TabStop = false;
+            btnRemoveProgram = new MonoButton(MonoButtonKind.Danger);
+            btnRemoveProgram.Text = "УДАЛИТЬ";
+            btnRemoveProgram.Size = new Size(182, 36);
             btnRemoveProgram.Enabled = false;
             btnRemoveProgram.Click += delegate { RemoveSelectedProgram(); };
-            progPanel.Controls.Add(btnRemoveProgram);
-
-            ToolTip progTip = new ToolTip();
-            progTip.SetToolTip(btnAddProgram, "Выберите программу на этом компьютере — она появится кнопкой на телефоне и в веб-пульте.");
-            progTip.SetToolTip(listPrograms, "Кнопки, добавленные на компьютере. На телефоне они запускают выбранные программы.");
-
-            Label lblLogCaption = MakeLabel("ЖУРНАЛ", 8.25f, FontStyle.Bold, Theme.Muted, 26, 630);
-            Controls.Add(lblLogCaption);
-
-            Panel logPanel = new Panel();
-            logPanel.BackColor = Theme.LogBg;
-            logPanel.Location = new Point(24, 652);
-            logPanel.Size = new Size(432, 96);
-            logPanel.Padding = new Padding(12, 9, 8, 9);
-            logPanel.Resize += delegate { ApplyRounded(logPanel, 14); };
-            Controls.Add(logPanel);
+            Controls.Add(btnRemoveProgram);
 
             txtLog = new TextBox();
             txtLog.Multiline = true;
@@ -627,80 +669,543 @@ namespace PcDeck
             txtLog.BorderStyle = BorderStyle.None;
             txtLog.BackColor = Theme.LogBg;
             txtLog.ForeColor = Theme.LogText;
-            txtLog.Font = new Font("Consolas", 8.75f);
-            txtLog.Dock = DockStyle.Fill;
+            txtLog.Font = fLog;
+            txtLog.Size = new Size(408, 98);
             txtLog.TabStop = false;
             txtLog.ScrollBars = ScrollBars.Vertical;
             txtLog.WordWrap = true;
-            logPanel.Controls.Add(txtLog);
+            txtLog.HandleCreated += delegate { try { SetWindowTheme(txtLog.Handle, "DarkMode_Explorer", null); } catch { } };
+            Controls.Add(txtLog);
 
-            shiftOnUpdate = new List<Control>();
-            foreach (Control c in Controls)
-            {
-                if (c.Top >= UpdateBannerTop) shiftOnUpdate.Add(c);
-            }
+            ToolTip tip = new ToolTip();
+            tips = tip;
+            tip.SetToolTip(btnCopy, "Скопировать код подключения в буфер обмена");
+            tip.SetToolTip(btnAddProgram, "Выберите программу на этом компьютере — она появится кнопкой на телефоне и в веб-пульте.");
+            tip.SetToolTip(listPrograms, "Кнопки, добавленные на компьютере. На телефоне они запускают выбранные программы.");
+            tip.SetToolTip(txtLog, "Журнал сервера");
 
-            btnUpdate = new Button();
-            btnUpdate.Text = "";
-            btnUpdate.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-            btnUpdate.ForeColor = Theme.Accent;
-            btnUpdate.BackColor = Color.FromArgb(17, 48, 40);
-            btnUpdate.FlatStyle = FlatStyle.Flat;
-            btnUpdate.FlatAppearance.BorderSize = 0;
-            btnUpdate.FlatAppearance.MouseOverBackColor = Color.FromArgb(23, 64, 52);
-            btnUpdate.FlatAppearance.MouseDownBackColor = Color.FromArgb(23, 64, 52);
-            btnUpdate.Location = new Point(24, UpdateBannerTop);
-            btnUpdate.Size = new Size(432, UpdateBannerHeight);
-            btnUpdate.TextAlign = ContentAlignment.MiddleLeft;
-            btnUpdate.Padding = new Padding(14, 0, 0, 0);
-            btnUpdate.Cursor = Cursors.Hand;
-            btnUpdate.TabStop = false;
-            btnUpdate.Visible = false;
-            btnUpdate.Resize += delegate { ApplyRounded(btnUpdate, 14); };
-            btnUpdate.Click += delegate { OpenUpdateUrl(); };
-            Controls.Add(btnUpdate);
-            ToolTip updateTip = new ToolTip();
-            updateTip.SetToolTip(btnUpdate, "Откроет страницу релиза на GitHub в браузере.");
+            LayoutControls();
 
             copyTimer = new Timer();
             copyTimer.Interval = 1500;
             copyTimer.Tick += delegate
             {
                 copyTimer.Stop();
-                btnCopy.Text = "Копировать";
+                btnCopy.Text = "КОПИРОВАТЬ";
             };
+
+            cursorTimer = new Timer();
+            cursorTimer.Interval = 560;
+            cursorTimer.Tick += delegate
+            {
+                cursorOn = !cursorOn;
+                Invalidate(new Rectangle(MarginX + 41 * 3 - 2, 16, 14, 25));
+            };
+            cursorTimer.Start();
+
+            backdropTimer = new Timer();
+            backdropTimer.Interval = 40;
+            backdropTimer.Tick += delegate
+            {
+                if (!Visible || WindowState == FormWindowState.Minimized) return;
+                animTime = (float)animClock.Elapsed.TotalSeconds;
+                Invalidate();
+            };
+            backdropTimer.Start();
 
             ResumeLayout(false);
             PerformLayout();
-            ApplyRounded(card, 18);
-            ApplyRounded(info, 18);
-            ApplyRounded(progPanel, 18);
-            ApplyRounded(logPanel, 14);
-            ApplyRounded(btnUpdate, 14);
             RefreshPrograms();
         }
+
+        private Font Own(Font f)
+        {
+            ownedFonts.Add(f);
+            return f;
+        }
+
+        private Rectangle UpdateBannerRect
+        {
+            get { return new Rectangle(MarginX, UpdateTop, CardW, UpdateH); }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try
+            {
+                int on = 1;
+                if (DwmSetWindowAttribute(Handle, 20, ref on, sizeof(int)) != 0)
+                {
+                    DwmSetWindowAttribute(Handle, 19, ref on, sizeof(int));
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (backdropTimer != null) { try { backdropTimer.Stop(); backdropTimer.Dispose(); } catch { } }
+                if (cursorTimer != null) { try { cursorTimer.Stop(); cursorTimer.Dispose(); } catch { } }
+                if (copyTimer != null) { try { copyTimer.Stop(); copyTimer.Dispose(); } catch { } }
+                if (tips != null) { try { tips.Dispose(); } catch { } }
+                if (backdropCache != null) { try { backdropCache.Dispose(); } catch { } backdropCache = null; }
+                if (qrBitmap != null) { try { qrBitmap.Dispose(); } catch { } qrBitmap = null; }
+                foreach (Font f in ownedFonts) { try { f.Dispose(); } catch { } }
+                ownedFonts.Clear();
+            }
+            base.Dispose(disposing);
+        }
+
+        private void LayoutControls()
+        {
+            int dy = contentShift;
+            if (btnCopy != null) btnCopy.Location = new Point(MarginX + 296, Card1Top + 58 + dy);
+            if (listPrograms != null) listPrograms.Location = new Point(MarginX + 10, ProgTop + 8 + dy);
+            if (btnAddProgram != null) btnAddProgram.Location = new Point(MarginX + 12, ProgTop + 92 + dy);
+            if (btnRemoveProgram != null) btnRemoveProgram.Location = new Point(MarginX + 238, ProgTop + 92 + dy);
+            if (txtLog != null) txtLog.Location = new Point(MarginX + 12, LogTop + 10 + dy);
+        }
+
+        // ---------- painting helpers ----------
+
+        private static void DrawGlow(Graphics g, RectangleF rect, Color center)
+        {
+            using (GraphicsPath path = new GraphicsPath())
+            {
+                path.AddEllipse(rect);
+                using (PathGradientBrush pgb = new PathGradientBrush(path))
+                {
+                    pgb.CenterColor = center;
+                    pgb.SurroundColors = new Color[] { Color.FromArgb(0, center.R, center.G, center.B) };
+                    pgb.CenterPoint = new PointF(rect.X + rect.Width * 0.56f, rect.Y + rect.Height * 0.34f);
+                    g.FillPath(pgb, path);
+                }
+            }
+        }
+
+        private const int DotLevels = 40;
+
+        private static readonly SolidBrush[] DotBrushes = CreateDotBrushes();
+
+        private static SolidBrush[] CreateDotBrushes()
+        {
+            SolidBrush[] arr = new SolidBrush[DotLevels];
+            for (int i = 0; i < DotLevels; i++)
+            {
+                float v = i / (float)(DotLevels - 1);
+                float mix = v * v;
+                int alpha = (int)Math.Round(13 + 122 * Math.Pow(v, 0.85));
+                int r = (int)Math.Round(255 - 115 * mix);
+                int gr = (int)Math.Round(255 - 35 * mix);
+                arr[i] = new SolidBrush(Color.FromArgb(Math.Min(255, alpha), r, gr, 255));
+            }
+            return arr;
+        }
+
+        private static float DotPhase(int gx, int gy)
+        {
+            uint hsh = (uint)(gx * 374761393 + gy * 668265263);
+            hsh = (hsh ^ (hsh >> 13)) * 1274126177u;
+            hsh ^= hsh >> 16;
+            return (hsh & 1023u) * (6.2831853f / 1024f);
+        }
+
+        private void EnsureBackdropCache(int w, int h)
+        {
+            if (backdropCache != null && backdropCache.Width == w && backdropCache.Height == h) return;
+            if (backdropCache != null) { try { backdropCache.Dispose(); } catch { } backdropCache = null; }
+            Bitmap bmp = new Bitmap(Math.Max(1, w), Math.Max(1, h), System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using (Graphics bg = Graphics.FromImage(bmp))
+            {
+                bg.Clear(Theme.Bg);
+                bg.SmoothingMode = SmoothingMode.AntiAlias;
+                DrawGlow(bg, new RectangleF(w * 0.82f - 320f, -230f, 640f, 480f), Color.FromArgb(46, 52, 150, 255));
+                DrawGlow(bg, new RectangleF(-190f, -170f, 440f, 380f), Color.FromArgb(18, 52, 150, 255));
+            }
+            backdropCache = bmp;
+        }
+
+        private void DrawBackdrop(Graphics g, int w, int h, float t)
+        {
+            EnsureBackdropCache(w, h);
+            g.DrawImageUnscaled(backdropCache, 0, 0);
+            SmoothingMode old = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.None;
+            for (int gy = 0, y = 9; y < h; y += 18, gy++)
+            {
+                for (int gx = 0, x = 9; x < w; x += 18, gx++)
+                {
+                    float wa = (float)Math.Sin((x + y * 0.62f) * 0.054f - t * 1.15f);
+                    float wb = (float)Math.Sin((x * 0.78f - y) * 0.047f + t * 0.85f);
+                    float a = wa > 0f ? wa : 0f;
+                    float b = wb > 0f ? wb : 0f;
+                    float ca = a * a; ca *= ca; ca *= a;
+                    float cb = b * b; cb *= cb; cb *= cb;
+                    float tw = (float)Math.Sin(t * 2.1f + DotPhase(gx, gy));
+                    float sp = tw > 0f ? tw : 0f; sp *= sp; sp *= sp; sp *= sp;
+                    float breath = 0.5f + 0.5f * (float)Math.Sin(y * 0.05f + x * 0.012f + t * 0.5f);
+                    float v = 0.80f * ca + 0.55f * cb + 0.66f * sp + 0.07f * breath;
+                    if (v > 1f) v = 1f;
+                    int li = (int)(v * (DotLevels - 1) + 0.5f);
+                    if (li > 22)
+                    {
+                        g.FillRectangle(DotBrushes[6], x - 1, y - 1, 3, 3);
+                        g.FillRectangle(DotBrushes[li], x, y, 1, 1);
+                    }
+                    else
+                    {
+                        g.FillRectangle(DotBrushes[li], x, y, 1, 1);
+                    }
+                }
+            }
+            g.SmoothingMode = old;
+        }
+
+        private static void DrawCard(Graphics g, Rectangle rect, float radius, int glowAlpha, Color fill)
+        {
+            SmoothingMode old = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath path = IconFactory.RoundedRect(new RectangleF(rect.X + 0.5f, rect.Y + 0.5f, rect.Width - 1f, rect.Height - 1f), radius))
+            {
+                using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, path);
+                if (glowAlpha > 0)
+                {
+                    Region oldClip = g.Clip;
+                    g.SetClip(path, CombineMode.Intersect);
+                    Rectangle glowRect = new Rectangle(rect.X, rect.Y, rect.Width, 110);
+                    using (LinearGradientBrush lg = new LinearGradientBrush(glowRect, Color.FromArgb(glowAlpha, 106, 211, 255), Color.FromArgb(0, 106, 211, 255), LinearGradientMode.Vertical))
+                    {
+                        g.FillRectangle(lg, glowRect);
+                    }
+                    g.Clip = oldClip;
+                }
+                using (Pen p = new Pen(Theme.Line, 1f)) g.DrawPath(p, path);
+            }
+            g.SmoothingMode = old;
+        }
+
+        private static float TrackedWidth(Graphics g, string text, Font font, float tracking)
+        {
+            using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
+            {
+                sf.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces | StringFormatFlags.NoWrap;
+                float total = 0f;
+                for (int i = 0; i < text.Length; i++)
+                {
+                    total += g.MeasureString(text.Substring(i, 1), font, 1000, sf).Width + tracking;
+                }
+                return text.Length > 0 ? total - tracking : 0f;
+            }
+        }
+
+        private static void DrawTracked(Graphics g, string text, Font font, Color color, float x, float y, float tracking)
+        {
+            using (SolidBrush b = new SolidBrush(color))
+            using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
+            {
+                sf.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces | StringFormatFlags.NoWrap;
+                float cx = x;
+                for (int i = 0; i < text.Length; i++)
+                {
+                    string s = text.Substring(i, 1);
+                    g.DrawString(s, font, b, cx, y, sf);
+                    cx += g.MeasureString(s, font, 1000, sf).Width + tracking;
+                }
+            }
+        }
+
+        private static void DrawTrackedRight(Graphics g, string text, Font font, Color color, float right, float y, float tracking)
+        {
+            float w = TrackedWidth(g, text, font, tracking);
+            DrawTracked(g, text, font, color, right - w, y, tracking);
+        }
+
+        private static void DrawPlain(Graphics g, string text, Font font, Color color, float x, float y)
+        {
+            using (SolidBrush b = new SolidBrush(color))
+            using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
+            {
+                sf.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces | StringFormatFlags.NoWrap;
+                g.DrawString(text, font, b, x, y, sf);
+            }
+        }
+
+        private static string FitText(Graphics g, string text, Font font, float maxWidth)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
+            {
+                sf.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces | StringFormatFlags.NoWrap;
+                if (g.MeasureString(text, font, 1000, sf).Width <= maxWidth) return text;
+                string s = text;
+                while (s.Length > 1)
+                {
+                    s = s.Substring(0, s.Length - 1);
+                    if (g.MeasureString(s + "…", font, 1000, sf).Width <= maxWidth) return s + "…";
+                }
+                return "…";
+            }
+        }
+
+        private static void DrawLedCode(Graphics g, string code, float x, float y, float pitch)
+        {
+            if (string.IsNullOrEmpty(code)) return;
+            SmoothingMode old = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float digitW = 5f * pitch;
+            float gap = 6f;
+            int n = Math.Min(6, code.Length);
+            for (int i = 0; i < n; i++)
+            {
+                char ch = code[i];
+                if (ch < '0' || ch > '9') continue;
+                float dx = x + i * (digitW + gap);
+                string[] pat = LedDigits[ch - '0'];
+                for (int r = 0; r < 7; r++)
+                {
+                    for (int c = 0; c < 5; c++)
+                    {
+                        if (pat[r][c] != '1') continue;
+                        float cx = dx + c * pitch + pitch / 2f;
+                        float cy = y + r * pitch + pitch / 2f;
+                        using (SolidBrush glow = new SolidBrush(Color.FromArgb(20, 130, 200, 255)))
+                        {
+                            g.FillEllipse(glow, cx - 4.4f, cy - 4.4f, 8.8f, 8.8f);
+                        }
+                    }
+                }
+            }
+            for (int i = 0; i < n; i++)
+            {
+                char ch = code[i];
+                if (ch < '0' || ch > '9') continue;
+                float dx = x + i * (digitW + gap);
+                string[] pat = LedDigits[ch - '0'];
+                using (SolidBrush ghost = new SolidBrush(Color.FromArgb(28, 255, 255, 255)))
+                using (SolidBrush bright = new SolidBrush(Color.FromArgb(246, 250, 255)))
+                {
+                    for (int r = 0; r < 7; r++)
+                    {
+                        for (int c = 0; c < 5; c++)
+                        {
+                            float cx = dx + c * pitch + pitch / 2f;
+                            float cy = y + r * pitch + pitch / 2f;
+                            if (pat[r][c] == '1')
+                            {
+                                g.FillEllipse(bright, cx - 2.35f, cy - 2.35f, 4.7f, 4.7f);
+                            }
+                            else
+                            {
+                                g.FillEllipse(ghost, cx - 0.9f, cy - 0.9f, 1.8f, 1.8f);
+                            }
+                        }
+                    }
+                }
+            }
+            g.SmoothingMode = old;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            Graphics g = e.Graphics;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            int w = ClientSize.Width;
+            int h = ClientSize.Height;
+            DrawBackdrop(g, w, h, animTime);
+
+            // header: pixel wordmark + blinking cursor + subtitle
+            PixelIcons.DrawWordmark(g, MarginX, 18f, 3, Theme.Text);
+            if (cursorOn)
+            {
+                SmoothingMode old = g.SmoothingMode;
+                g.SmoothingMode = SmoothingMode.None;
+                using (SolidBrush cb = new SolidBrush(Theme.Accent))
+                {
+                    g.FillRectangle(cb, MarginX + 41 * 3, 18, 6, 21);
+                }
+                g.SmoothingMode = old;
+            }
+            DrawTracked(g, "ПУЛЬТ УПРАВЛЕНИЯ КОМПЬЮТЕРОМ С ТЕЛЕФОНА", fSub, Theme.Text2, MarginX, 48f, 1.1f);
+
+            if (updateVisible) DrawUpdateBanner(g);
+
+            int dy = contentShift;
+            DrawCodeCard(g, dy);
+            DrawInfoCard(g, dy);
+            DrawProgCard(g, dy);
+            DrawLogCard(g, dy);
+        }
+
+        private void DrawUpdateBanner(Graphics g)
+        {
+            Rectangle rect = UpdateBannerRect;
+            SmoothingMode old = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath path = IconFactory.RoundedRect(new RectangleF(rect.X + 0.5f, rect.Y + 0.5f, rect.Width - 1f, rect.Height - 1f), 13f))
+            {
+                using (LinearGradientBrush bg = new LinearGradientBrush(rect,
+                    Color.FromArgb(updateHover ? 40 : 28, 106, 211, 255), Color.FromArgb(10, 106, 211, 255), LinearGradientMode.Vertical))
+                {
+                    g.FillPath(bg, path);
+                }
+                using (Pen p = new Pen(Color.FromArgb(updateHover ? 180 : 96, 106, 211, 255), 1f)) g.DrawPath(p, path);
+            }
+            RectangleF gb = new RectangleF(rect.X + 12, rect.Y + 9, 24, 24);
+            using (GraphicsPath gp = IconFactory.RoundedRect(gb, 7f))
+            {
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(28, 106, 211, 255))) g.FillPath(b, gp);
+                using (Pen p = new Pen(Color.FromArgb(120, 106, 211, 255), 1f)) g.DrawPath(p, gp);
+            }
+            PixelIcons.Draw(g, "↑", new RectangleF(gb.X + 5, gb.Y + 5, 14, 14), Theme.Accent);
+            g.SmoothingMode = old;
+            string txt = FitText(g, updateText, fBanner, rect.Width - 86);
+            DrawPlain(g, txt, fBanner, Color.FromArgb(240, 248, 255), rect.X + 46, rect.Y + 15);
+            DrawPlain(g, "→", fBanner, Theme.Accent, rect.Right - 30, rect.Y + 15);
+        }
+
+        private void DrawCodeCard(Graphics g, int dy)
+        {
+            Rectangle rect = new Rectangle(MarginX, Card1Top + dy, CardW, Card1H);
+            DrawCard(g, rect, 18f, 18, Theme.Card);
+            float x = rect.X + 20f;
+            float y = rect.Y;
+            DrawTracked(g, "КОД ПОДКЛЮЧЕНИЯ", fCaption, Theme.Muted, x, y + 15, 1.6f);
+            DrawLedCode(g, config.Token, x, y + 42, 7f);
+
+            SmoothingMode old = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (SolidBrush glow = new SolidBrush(Color.FromArgb(34, 168, 240, 106)))
+            {
+                g.FillEllipse(glow, x - 3, y + 119 - 3, 12, 12);
+            }
+            using (SolidBrush db = new SolidBrush(Theme.Lime))
+            {
+                g.FillRectangle(db, x, y + 119, 6, 6);
+            }
+            g.SmoothingMode = old;
+            DrawTracked(g, "СЕРВЕР ЗАПУЩЕН", fStatus, Theme.Lime, x + 13, y + 116, 1.2f);
+            DrawTrackedRight(g, "ПОДКЛЮЧЕНО УСТРОЙСТВ: " + authCount, fDevices, authCount > 0 ? Theme.Lime : Theme.Muted, rect.Right - 20, y + 117, 1.0f);
+        }
+
+        private void DrawInfoCard(Graphics g, int dy)
+        {
+            Rectangle rect = new Rectangle(MarginX, Card2Top + dy, CardW, Card2H);
+            DrawCard(g, rect, 18f, 14, Theme.Card);
+            float x = rect.X + 20f;
+            float y = rect.Y;
+
+            DrawTracked(g, "IP КОМПЬЮТЕРА", fCaption, Theme.Muted, x, y + 15, 1.6f);
+            DrawPlain(g, FitText(g, ipText, fIp, 232), fIp, Theme.Text, x, y + 29);
+
+            DrawTracked(g, "ВЕБ-ПУЛЬТ", fCaption, Theme.Muted, x, y + 58, 1.6f);
+            DrawPlain(g, FitText(g, webText, fWeb, 232), fWeb, webColor, x, y + 72);
+
+            string[] hints = new string[]
+            {
+                "Телефон и ПК — в одной сети Wi-Fi.",
+                "iPhone: наведите камеру на QR-код.",
+                "Android: PCDeck.apk → «Найти ПК».",
+                "Брандмауэр: разрешите доступ."
+            };
+            for (int i = 0; i < hints.Length; i++)
+            {
+                float hy = y + 102 + i * 17;
+                DrawTracked(g, "0" + (i + 1), fHintNum, Theme.Accent, x, hy, 1.0f);
+                DrawPlain(g, FitText(g, hints[i], fHint, 226), fHint, Theme.Text2, x + 18, hy);
+            }
+
+            if (qrBitmap != null)
+            {
+                RectangleF qr = new RectangleF(rect.X + 280, y + 18, QrSize, QrSize);
+                SmoothingMode old = g.SmoothingMode;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (GraphicsPath path = IconFactory.RoundedRect(qr, 13f))
+                {
+                    using (SolidBrush b = new SolidBrush(Color.White)) g.FillPath(b, path);
+                    Region oldClip = g.Clip;
+                    g.SetClip(path, CombineMode.Intersect);
+                    int qx = (int)Math.Round(qr.X + (QrSize - qrBitmap.Width) / 2f);
+                    int qy = (int)Math.Round(qr.Y + (QrSize - qrBitmap.Height) / 2f);
+                    InterpolationMode oldInterp = g.InterpolationMode;
+                    PixelOffsetMode oldPixel = g.PixelOffsetMode;
+                    g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    g.DrawImage(qrBitmap, qx, qy, qrBitmap.Width, qrBitmap.Height);
+                    g.InterpolationMode = oldInterp;
+                    g.PixelOffsetMode = oldPixel;
+                    g.Clip = oldClip;
+                }
+                g.SmoothingMode = old;
+            }
+        }
+
+        private void DrawProgCard(Graphics g, int dy)
+        {
+            DrawTracked(g, "ПРОГРАММЫ НА ТЕЛЕФОНЕ", fCaption, Theme.Muted, MarginX + 2, ProgCaptionTop + dy, 1.6f);
+            Rectangle rect = new Rectangle(MarginX, ProgTop + dy, CardW, ProgH);
+            DrawCard(g, rect, 18f, 10, Theme.Card);
+            if (programsCount == 0)
+            {
+                DrawPlain(g, "Пока пусто — нажмите «Добавить программу…»", fEmpty, Theme.Text2, rect.X + 16, rect.Y + 38);
+            }
+        }
+
+        private void DrawLogCard(Graphics g, int dy)
+        {
+            DrawTracked(g, "ЖУРНАЛ", fCaption, Theme.Muted, MarginX + 2, LogCaptionTop + dy, 1.6f);
+            Rectangle rect = new Rectangle(MarginX, LogTop + dy, CardW, LogH);
+            DrawCard(g, rect, 14f, 0, Theme.LogBg);
+        }
+
+        // ---------- program list ----------
 
         private void DrawProgramItem(object sender, DrawItemEventArgs e)
         {
             if (e.Index < 0 || e.Index >= listPrograms.Items.Count) return;
             ProgramItem item = listPrograms.Items[e.Index] as ProgramItem;
             if (item == null) return;
-            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-            Color bg = selected ? Theme.ButtonHover : Theme.Panel;
-            using (SolidBrush brush = new SolidBrush(bg))
-            {
-                e.Graphics.FillRectangle(brush, e.Bounds);
-            }
+            Graphics g = e.Graphics;
             Rectangle r = e.Bounds;
-            TextRenderer.DrawText(e.Graphics, item.Icon, emojiFont,
-                new Rectangle(r.X + 2, r.Y + 1, 38, r.Height - 2), Theme.Text, bg,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(e.Graphics, item.Name, progNameFont,
-                new Rectangle(r.X + 46, r.Y + 3, r.Width - 52, 20), Theme.Text, bg,
-                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(e.Graphics, item.Path, progPathFont,
-                new Rectangle(r.X + 46, r.Y + 21, r.Width - 52, 16), Theme.Muted, bg,
-                TextFormatFlags.EndEllipsis | TextFormatFlags.PathEllipsis | TextFormatFlags.NoPadding);
+            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            using (SolidBrush bg = new SolidBrush(Theme.Card)) g.FillRectangle(bg, r);
+            if (selected)
+            {
+                SmoothingMode oldSm = g.SmoothingMode;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                RectangleF sr = new RectangleF(r.X + 1, r.Y + 2, r.Width - 3, r.Height - 4);
+                using (GraphicsPath path = IconFactory.RoundedRect(sr, 11f))
+                {
+                    using (SolidBrush b = new SolidBrush(Color.FromArgb(24, 106, 211, 255))) g.FillPath(b, path);
+                    using (Pen p = new Pen(Color.FromArgb(72, 106, 211, 255), 1f)) g.DrawPath(p, path);
+                }
+                using (SolidBrush bar = new SolidBrush(Theme.Accent))
+                {
+                    using (GraphicsPath barPath = IconFactory.RoundedRect(new RectangleF(r.X + 4, r.Y + 11, 3, r.Height - 22), 1.5f))
+                    {
+                        g.FillPath(bar, barPath);
+                    }
+                }
+                g.SmoothingMode = oldSm;
+            }
+            Color iconColor = selected ? Theme.Accent : Theme.Text;
+            RectangleF ibox = new RectangleF(r.X + 14, r.Y + (r.Height - 22) / 2f, 22, 22);
+            if (!PixelIcons.Draw(g, item.Icon, ibox, iconColor))
+            {
+                TextRenderer.DrawText(g, item.Icon, fEmoji, new Rectangle(r.X + 10, r.Y + 2, 34, r.Height - 4), Theme.Text,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+            }
+            string name = string.IsNullOrEmpty(item.Name) ? "(без имени)" : item.Name;
+            TextRenderer.DrawText(g, name, fName, new Rectangle(r.X + 46, r.Y + 3, r.Width - 56, 17), Theme.Text,
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, item.Path, fPath, new Rectangle(r.X + 46, r.Y + 20, r.Width - 56, 16), Theme.Muted,
+                TextFormatFlags.EndEllipsis | TextFormatFlags.PathEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
 
         private void RefreshPrograms()
@@ -712,10 +1217,11 @@ namespace PcDeck
             listPrograms.Items.Clear();
             foreach (ProgramItem it in items) listPrograms.Items.Add(it);
             listPrograms.EndUpdate();
-            if (sel >= 0 && sel < listPrograms.Items.Count) listPrograms.SelectedIndex = sel;
-            if (lblProgramsEmpty != null) lblProgramsEmpty.Visible = listPrograms.Items.Count == 0;
+            programsCount = listPrograms.Items.Count;
+            if (sel >= 0 && sel < programsCount) listPrograms.SelectedIndex = sel;
             UpdateProgramButtons();
             listPrograms.Invalidate();
+            Invalidate();
         }
 
         private void UpdateProgramButtons()
@@ -790,57 +1296,56 @@ namespace PcDeck
                 try { BeginInvoke(new Action<string, string>(ShowUpdateBanner), version, url); } catch { }
                 return;
             }
-            if (btnUpdate == null) return;
-            if (!btnUpdate.Visible)
+            updateUrl = url ?? "";
+            updateText = "Вышла новая версия " + version + " — скачать с GitHub";
+            if (!updateVisible)
             {
-                float scale = btnUpdate.Height / (float)UpdateBannerHeight;
-                int shift = (int)Math.Round(UpdateBannerShift * scale);
-                ClientSize = new Size(ClientSize.Width, ClientSize.Height + shift);
-                if (shiftOnUpdate != null)
-                {
-                    foreach (Control c in shiftOnUpdate) c.Location = new Point(c.Left, c.Top + shift);
-                }
-                btnUpdate.Visible = true;
-                btnUpdate.BringToFront();
+                updateVisible = true;
+                contentShift = UpdateShift;
+                ClientSize = new Size(ClientSize.Width, ClientSize.Height + UpdateShift);
+                LayoutControls();
             }
-            btnUpdate.Tag = url;
-            btnUpdate.Text = "↑  Вышла новая версия " + version + " — скачать с GitHub";
+            Invalidate();
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            bool hov = updateVisible && UpdateBannerRect.Contains(e.Location);
+            if (hov != updateHover)
+            {
+                updateHover = hov;
+                Cursor = hov ? Cursors.Hand : Cursors.Default;
+                Invalidate(UpdateBannerRect);
+            }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (updateHover)
+            {
+                updateHover = false;
+                Cursor = Cursors.Default;
+                if (updateVisible) Invalidate(UpdateBannerRect);
+            }
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            base.OnMouseClick(e);
+            if (updateVisible && UpdateBannerRect.Contains(e.Location)) OpenUpdateUrl();
         }
 
         private void OpenUpdateUrl()
         {
-            string url = btnUpdate != null ? btnUpdate.Tag as string : null;
+            string url = updateUrl;
             if (string.IsNullOrEmpty(url)) return;
             try { Process.Start(url); }
             catch
             {
                 MessageBox.Show("Не удалось открыть браузер. Ссылка на страницу релиза:\n" + url,
                     "PC Deck Server", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-        }
-
-        private Label MakeLabel(string text, float size, FontStyle style, Color color, int x, int y)
-        {
-            Label l = new Label();
-            l.Text = text;
-            l.Font = new Font("Segoe UI", size, style);
-            l.ForeColor = color;
-            l.BackColor = Color.Transparent;
-            l.Location = new Point(x, y);
-            l.AutoSize = true;
-            l.UseMnemonic = false;
-            return l;
-        }
-
-        private static void ApplyRounded(Control c, int radius)
-        {
-            if (c.Width <= 0 || c.Height <= 0) return;
-            float r = Math.Min(radius, Math.Min(c.Width, c.Height) / 3f);
-            using (GraphicsPath path = IconFactory.RoundedRect(new RectangleF(0, 0, c.Width, c.Height), r))
-            {
-                Region old = c.Region;
-                c.Region = new Region(path);
-                if (old != null) old.Dispose();
             }
         }
 
@@ -866,54 +1371,32 @@ namespace PcDeck
                 try { BeginInvoke(new Action<int>(UpdateWebAddress), port); } catch { }
                 return;
             }
-            if (lblWeb == null) return;
             if (port > 0)
             {
                 List<string> ips = NetInfo.GetLocalIPv4();
                 string host = ips.Count > 0 ? ips[0] : "localhost";
-                lblWeb.Text = "http://" + host + ":" + port + "/";
-                lblWeb.ForeColor = Theme.Accent;
-                if (webTip != null)
-                {
-                    if (ips.Count > 1)
-                    {
-                        List<string> urls = new List<string>();
-                        foreach (string ip in ips) urls.Add("http://" + ip + ":" + port + "/");
-                        webTip.SetToolTip(lblWeb, "Веб-пульт (iPhone/браузер):\n" + string.Join("\n", urls.ToArray()));
-                    }
-                    else
-                    {
-                        webTip.SetToolTip(lblWeb, "Веб-пульт (iPhone/браузер)");
-                    }
-                }
+                webText = "http://" + host + ":" + port + "/";
+                webColor = Theme.Accent;
                 ShowQr("http://" + host + ":" + port + "/#" + config.Token);
             }
             else
             {
-                lblWeb.Text = "Веб-пульт выключен";
-                lblWeb.ForeColor = Theme.Muted;
+                webText = "Веб-пульт выключен";
+                webColor = Theme.Muted;
                 ShowQr(null);
             }
+            Invalidate();
         }
 
         private void ShowQr(string url)
         {
-            if (qrPanel == null || picQr == null) return;
-            if (string.IsNullOrEmpty(url))
+            Bitmap old = qrBitmap;
+            qrBitmap = null;
+            if (!string.IsNullOrEmpty(url))
             {
-                qrPanel.Visible = false;
-                return;
+                qrBitmap = QrCode.Render(url, QrSize);
             }
-            Bitmap bmp = QrCode.Render(url, 148);
-            if (bmp == null)
-            {
-                qrPanel.Visible = false;
-                return;
-            }
-            Image old = picQr.Image;
-            picQr.Image = bmp;
             if (old != null) old.Dispose();
-            qrPanel.Visible = true;
         }
 
         public void FlashCopied()
@@ -924,7 +1407,7 @@ namespace PcDeck
                 try { BeginInvoke(new Action(FlashCopied)); } catch { }
                 return;
             }
-            btnCopy.Text = "Скопировано";
+            btnCopy.Text = "СКОПИРОВАНО";
             copyTimer.Stop();
             copyTimer.Start();
         }
@@ -937,8 +1420,8 @@ namespace PcDeck
                 try { BeginInvoke(new Action<int>(UpdateAuthCount), count); } catch { }
                 return;
             }
-            lblDevices.Text = "Подключено устройств: " + count;
-            lblDevices.ForeColor = count > 0 ? Theme.Accent : Theme.Text;
+            authCount = count;
+            Invalidate(new Rectangle(MarginX, Card1Top + contentShift, CardW, Card1H));
         }
 
         public void AppendLog(string text)

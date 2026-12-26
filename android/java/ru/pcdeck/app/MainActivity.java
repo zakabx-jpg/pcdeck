@@ -43,6 +43,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
     private boolean authDialogShown = false;
 
     private View root;
+    private DotGridDrawable backdrop;
     private View statusDot;
     private TextView statusText;
     private ImageButton btnEdit;
@@ -66,6 +67,14 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         dragHandler = new Handler();
 
         root = findViewById(R.id.root);
+        backdrop = new DotGridDrawable(this);
+        root.setBackground(backdrop);
+        PixelIconView offlineGlyph = findViewById(R.id.offlineGlyph);
+        offlineGlyph.setIcon("!");
+        offlineGlyph.setColor(Ui.AMBER);
+        PixelIconView modeGlyph = findViewById(R.id.modeGlyph);
+        modeGlyph.setIcon("✎");
+        modeGlyph.setColor(Ui.ACCENT);
         statusDot = findViewById(R.id.statusDot);
         statusText = findViewById(R.id.statusText);
         btnEdit = findViewById(R.id.btnEdit);
@@ -184,6 +193,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         for (final DeckButton b : ordered) {
             final boolean fromServer = serverIds.contains(b.id);
             final TileView tile = new TileView(this, false, b.icon, b.label, b.color);
+            tile.setEditing(editMode);
             tile.setEditBadge(editMode && !fromServer);
             if (b.id != null && b.id.equals(draggingId)) tile.setAlpha(0.25f);
             tile.setOnClickListener(new View.OnClickListener() {
@@ -423,8 +433,8 @@ public class MainActivity extends Activity implements DeckClient.Listener {
     private void toggleEditMode(boolean on) {
         editMode = on;
         btnEdit.setImageResource(editMode ? R.drawable.ic_check : R.drawable.ic_edit);
-        btnEdit.setBackground(Ui.circleButtonBg(this, editMode));
-        btnEdit.setImageTintList(ColorStateList.valueOf(editMode ? Ui.ON_ACCENT : Ui.TEXT));
+        btnEdit.setBackground(Ui.iconButtonBg(this, editMode));
+        btnEdit.setImageTintList(ColorStateList.valueOf(editMode ? Ui.ACCENT : Ui.TEXT));
         modeBanner.setVisibility(editMode ? View.VISIBLE : View.GONE);
         renderGrid();
     }
@@ -495,7 +505,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         switch (state) {
             case CONNECTED: {
                 statusDot.setBackgroundResource(R.drawable.dot_online);
-                statusText.setTextColor(Ui.ACCENT);
+                statusText.setTextColor(Ui.TEXT);
                 String pc = detail != null ? detail : "";
                 statusText.setText(pc.length() > 0 ? "Онлайн · " + pc : "Онлайн");
                 if (pc.length() > 0) store.savePcName(pc);
@@ -544,10 +554,17 @@ public class MainActivity extends Activity implements DeckClient.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        if (backdrop != null) backdrop.setRunning(true);
         if (client != null && store != null && !store.getHost().isEmpty()
                 && client.getState() == DeckClient.State.DISCONNECTED) {
             client.reconnectNow();
         }
+    }
+
+    @Override
+    protected void onPause() {
+        if (backdrop != null) backdrop.setRunning(false);
+        super.onPause();
     }
 
     @Override

@@ -15,12 +15,21 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
+        android:orientation="vertical"
         android:paddingLeft="20dp"
         android:paddingRight="20dp"
-        android:paddingTop="14dp"
+        android:paddingTop="12dp"
         android:paddingBottom="4dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="7dp"
+            android:text="PC DECK · КНОПКА"
+            android:textColor="@color/text_muted"
+            android:textSize="9sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.18" />
 
         <TextView
             android:id="@+id/editorTitle"
@@ -28,7 +37,7 @@
             android:layout_height="wrap_content"
             android:text="Настройка кнопки"
             android:textColor="@color/text_primary"
-            android:textSize="20sp"
+            android:textSize="17sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -52,7 +61,7 @@
                 android:id="@+id/previewWrap"
                 android:layout_width="match_parent"
                 android:layout_height="130dp"
-                android:layout_marginTop="4dp" />
+                android:layout_marginTop="10dp" />
 
             <TextView
                 style="@style/SectionLabel"
@@ -107,8 +116,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
-                    android:paddingTop="3dp"
-                    android:paddingBottom="3dp" />
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp" />
             </HorizontalScrollView>
 
             <TextView
@@ -167,7 +176,7 @@
                     android:layout_marginTop="8dp"
                     android:text="Если окно уже открыто, кнопка переключится на него. Иначе запустит программу."
                     android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
+                    android:textSize="11.5sp"
                     android:lineSpacingExtra="2dp" />
             </LinearLayout>
 
@@ -234,7 +243,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:textColor="@color/text_secondary"
-                android:textSize="12.5sp"
+                android:textSize="11.5sp"
                 android:lineSpacingExtra="2dp" />
         </LinearLayout>
     </ScrollView>

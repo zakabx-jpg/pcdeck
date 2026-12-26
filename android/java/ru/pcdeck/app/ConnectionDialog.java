@@ -2,7 +2,9 @@ package ru.pcdeck.app;
 
 import android.content.Context;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -26,6 +28,7 @@ public class ConnectionDialog extends SheetDialog {
     private EditText etHost;
     private EditText etPort;
     private EditText etCode;
+    private DotMatrixView codeMatrix;
     private TextView scanStatus;
     private TextView connectError;
     private TextView btnScan;
@@ -49,6 +52,7 @@ public class ConnectionDialog extends SheetDialog {
         etHost = findViewById(R.id.etHost);
         etPort = findViewById(R.id.etPort);
         etCode = findViewById(R.id.etCode);
+        codeMatrix = findViewById(R.id.codeMatrix);
         scanStatus = findViewById(R.id.scanStatus);
         connectError = findViewById(R.id.connectError);
         btnScan = findViewById(R.id.btnScan);
@@ -61,6 +65,21 @@ public class ConnectionDialog extends SheetDialog {
         etPort.setText(String.valueOf(initPort > 0 ? initPort : 8765));
         if (!TextUtils.isEmpty(initToken)) etCode.setText(initToken);
         if (!TextUtils.isEmpty(initError)) showError(initError);
+        codeMatrix.setCode(etCode.getText().toString());
+        etCode.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                codeMatrix.setCode(s == null ? "" : s.toString());
+            }
+        });
 
         btnScan.setOnClickListener(new View.OnClickListener() {
             @Override

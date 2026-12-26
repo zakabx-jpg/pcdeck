@@ -21,22 +21,38 @@
         android:paddingRight="12dp"
         android:paddingTop="12dp">
 
-        <TextView
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Подключение к ПК"
-            android:textColor="@color/text_primary"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="7dp"
+                android:text="PC DECK · СЕАНС"
+                android:textColor="@color/text_muted"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.18" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Подключение к ПК"
+                android:textColor="@color/text_primary"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <ImageButton
             android:id="@+id/btnClose"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:background="@drawable/bg_circle_surface"
             android:src="@drawable/ic_close"
-            android:scaleType="centerInside"
+            android:scaleType="fitCenter"
             android:padding="9dp"
             android:tint="@color/text_secondary"
             android:contentDescription="Закрыть" />
@@ -55,16 +71,71 @@
             android:orientation="vertical"
             android:paddingLeft="20dp"
             android:paddingRight="20dp"
+            android:paddingTop="14dp"
             android:paddingBottom="12dp">
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="Запустите PC Deck на компьютере и введите код из окна программы. Телефон и ПК должны быть в одной сети Wi-Fi."
+                android:text="Введите код подключения из окна PC Deck Server на компьютере, к которому подключаетесь. Код показан в окне программы и в меню в трее."
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp"
-                android:lineSpacingExtra="3dp" />
+                android:textSize="12sp"
+                android:lineSpacingExtra="2dp" />
+
+            <TextView
+                style="@style/SectionLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="КОД ПОДКЛЮЧЕНИЯ" />
+
+            <ru.pcdeck.app.DotMatrixView
+                android:id="@+id/codeMatrix"
+                android:layout_width="match_parent"
+                android:layout_height="90dp" />
+
+            <EditText
+                android:id="@+id/etCode"
+                style="@style/InputBox"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:textAlignment="center"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:paddingTop="0dp"
+                android:paddingBottom="0dp"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.38"
+                android:hint="6 цифр"
+                android:inputType="number"
+                android:maxLength="6"
+                android:imeOptions="actionDone" />
+
+            <TextView
+                android:id="@+id/connectError"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_form_error"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
+                android:textColor="#FF9B9B"
+                android:textSize="11.5sp"
+                android:lineSpacingExtra="2dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="Код подключения показан в окне PC Deck на компьютере. При первом запуске разрешите серверу доступ в брандмауэре Windows для частных сетей."
+                android:textColor="@color/text_muted"
+                android:textSize="11sp"
+                android:lineSpacingExtra="2dp" />
 
             <TextView
                 style="@style/SectionLabel"
@@ -106,7 +177,7 @@
                     android:layout_weight="1"
                     android:layout_marginLeft="10dp"
                     android:textColor="@color/text_secondary"
-                    android:textSize="12.5sp"
+                    android:textSize="12sp"
                     android:lineSpacingExtra="2dp" />
             </LinearLayout>
 
@@ -114,63 +185,33 @@
                 style="@style/SectionLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="АДРЕС И КОД" />
-
-            <EditText
-                android:id="@+id/etHost"
-                style="@style/InputBox"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="IP-адрес, например 192.168.1.10"
-                android:inputType="textUri"
-                android:maxLength="64" />
+                android:text="АДРЕС КОМПЬЮТЕРА" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
                 android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/etHost"
+                    style="@style/InputBox"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:hint="IP-адрес ПК"
+                    android:inputType="textUri"
+                    android:maxLength="64" />
 
                 <EditText
                     android:id="@+id/etPort"
                     style="@style/InputBox"
                     android:layout_width="96dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginLeft="10dp"
                     android:hint="Порт"
                     android:inputType="number"
                     android:maxLength="5" />
-
-                <EditText
-                    android:id="@+id/etCode"
-                    style="@style/InputBox"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginLeft="10dp"
-                    android:hint="Код из 6 цифр"
-                    android:inputType="number"
-                    android:maxLength="6"
-                    android:letterSpacing="0.18"
-                    android:imeOptions="actionDone" />
             </LinearLayout>
-
-            <TextView
-                android:id="@+id/connectError"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:textColor="@color/danger"
-                android:textSize="12.5sp"
-                android:visibility="gone" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Код подключения показан в окне PC Deck на компьютере. При первом запуске разрешите серверу доступ в брандмауэре Windows для частных сетей."
-                android:textColor="@color/text_muted"
-                android:textSize="12sp"
-                android:lineSpacingExtra="2dp" />
         </LinearLayout>
     </ScrollView>
 

@@ -1,9 +1,7 @@
 package ru.pcdeck.app;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextUtils;
@@ -59,7 +57,7 @@ public class ButtonEditorDialog extends SheetDialog {
     private LinearLayout modRow;
 
     private final List<String> icons = new ArrayList<>();
-    private final List<TextView> iconViews = new ArrayList<>();
+    private final List<PixelIconView> iconViews = new ArrayList<>();
     private final List<View> colorViews = new ArrayList<>();
     private final TextView[] modChips = new TextView[4];
     private final boolean[] mods = new boolean[4];
@@ -248,31 +246,30 @@ public class ButtonEditorDialog extends SheetDialog {
         if (selectedIcon != null && selectedIcon.length() > 0 && !icons.contains(selectedIcon)) {
             icons.add(0, selectedIcon);
         }
-        int chip = Ui.dp(getContext(), 46);
+        int chip = Ui.dp(getContext(), 44);
         int gap = Ui.dp(getContext(), 8);
-        int radius = Ui.dp(getContext(), 14);
+        int pad = Ui.dp(getContext(), 12);
         for (final String icon : icons) {
-            TextView tv = new TextView(getContext());
-            tv.setText(icon);
-            tv.setTextSize(21);
-            tv.setGravity(Gravity.CENTER);
-            tv.setTag(icon);
+            PixelIconView pv = new PixelIconView(getContext());
+            pv.setIcon(icon);
+            pv.setTag(icon);
+            pv.setPadding(pad, pad, pad, pad);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(chip, chip);
             lp.rightMargin = gap;
-            tv.setLayoutParams(lp);
-            tv.setOnClickListener(new View.OnClickListener() {
+            pv.setLayoutParams(lp);
+            pv.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     selectIcon(icon, true);
                 }
             });
-            iconRow.addView(tv);
-            iconViews.add(tv);
+            iconRow.addView(pv);
+            iconViews.add(pv);
         }
     }
 
     private void buildColorSwatches() {
-        int sw = Ui.dp(getContext(), 36);
+        int sw = Ui.dp(getContext(), 30);
         int gap = Ui.dp(getContext(), 10);
         for (final int color : Ui.PALETTE) {
             View v = new View(getContext());
@@ -298,8 +295,9 @@ public class ButtonEditorDialog extends SheetDialog {
             final int idx = i;
             TextView tv = new TextView(getContext());
             tv.setText(MOD_LABELS[i]);
-            tv.setTextSize(14);
-            tv.setTypeface(null, Typeface.BOLD);
+            tv.setTextSize(12);
+            tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            tv.setLetterSpacing(0.08f);
             tv.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, h, 1f);
             if (i > 0) lp.leftMargin = gap;
@@ -318,6 +316,7 @@ public class ButtonEditorDialog extends SheetDialog {
 
     private void updateModChips() {
         int radius = Ui.dp(getContext(), 12);
+        int sw = Math.max(1, Ui.dp(getContext(), 1));
         for (int i = 0; i < 4; i++) {
             TextView tv = modChips[i];
             if (tv == null) continue;
@@ -325,7 +324,7 @@ public class ButtonEditorDialog extends SheetDialog {
                 tv.setBackground(Ui.rounded(Ui.ACCENT, radius));
                 tv.setTextColor(Ui.ON_ACCENT);
             } else {
-                tv.setBackground(Ui.roundedStroke(Ui.SURFACE2, radius, Ui.dp(getContext(), 1), Ui.STROKE));
+                tv.setBackground(Ui.roundedStroke(Ui.FIELD, radius, sw, Ui.STROKE));
                 tv.setTextColor(Ui.TEXT);
             }
         }
@@ -337,31 +336,29 @@ public class ButtonEditorDialog extends SheetDialog {
     }
 
     private void styleIconChips() {
-        int radius = Ui.dp(getContext(), 14);
-        int stroke = Ui.dp(getContext(), 2);
-        for (TextView tv : iconViews) {
-            boolean sel = String.valueOf(tv.getTag()).equals(selectedIcon);
+        int radius = Ui.dp(getContext(), 12);
+        int stroke = Math.max(1, Ui.dp(getContext(), 1));
+        for (PixelIconView pv : iconViews) {
+            boolean sel = String.valueOf(pv.getTag()).equals(selectedIcon);
             if (sel) {
-                tv.setBackground(Ui.roundedStroke(0xFF17382D, radius, stroke, Ui.ACCENT));
-                tv.setAlpha(1f);
+                pv.setBackground(Ui.roundedStroke(0x1F6AD3FF, radius, stroke, 0xA66AD3FF));
+                pv.setColor(Ui.ACCENT);
             } else {
-                tv.setBackground(Ui.rounded(Ui.SURFACE2, radius));
-                tv.setAlpha(0.92f);
+                pv.setBackground(Ui.roundedStroke(Ui.FIELD, radius, stroke, Ui.STROKE));
+                pv.setColor(Ui.TEXT_SECONDARY);
             }
         }
     }
 
     private void styleColorSwatches() {
-        int stroke = Ui.dp(getContext(), 2);
         for (View v : colorViews) {
             int color = (Integer) v.getTag();
             boolean sel = color == selectedColor;
-            GradientDrawable g = Ui.oval(color, sel ? stroke : 0, Color.WHITE);
-            v.setBackground(g);
-            float sc = sel ? 1.08f : 1f;
+            v.setBackground(Ui.swatchDrawable(getContext(), color, sel));
+            float sc = sel ? 1.12f : 1f;
             v.setScaleX(sc);
             v.setScaleY(sc);
-            v.setAlpha(sel ? 1f : 0.9f);
+            v.setAlpha(sel ? 1f : 0.92f);
         }
     }
 
@@ -384,9 +381,9 @@ public class ButtonEditorDialog extends SheetDialog {
 
     private void scrollIconIntoView() {
         View target = null;
-        for (TextView tv : iconViews) {
-            if (String.valueOf(tv.getTag()).equals(selectedIcon)) {
-                target = tv;
+        for (PixelIconView pv : iconViews) {
+            if (String.valueOf(pv.getTag()).equals(selectedIcon)) {
+                target = pv;
                 break;
             }
         }
@@ -468,7 +465,7 @@ public class ButtonEditorDialog extends SheetDialog {
         TileView t = new TileView(getContext(), false, selectedIcon, label, selectedColor);
         t.prepareAsPreview();
         int w = Ui.dp(getContext(), 112);
-        int h = Math.round(w * 1.12f);
+        int h = Math.round(w * 1.08f);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h, Gravity.CENTER);
         previewWrap.removeAllViews();
         previewWrap.addView(t, lp);

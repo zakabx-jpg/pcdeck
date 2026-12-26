@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
-        <shape android:shape="oval">
-            <solid android:color="#2664748B" />
+        <shape android:shape="rectangle">
+            <solid android:color="#00000000" />
+            <corners android:radius="5dp" />
         </shape>
     </item>
     <item android:left="3dp" android:top="3dp" android:right="3dp" android:bottom="3dp">
-        <shape android:shape="oval">
-            <solid android:color="@color/text_muted" />
+        <shape android:shape="rectangle">
+            <solid android:color="#3A4450" />
+            <corners android:radius="2dp" />
         </shape>
     </item>
 </layer-list>

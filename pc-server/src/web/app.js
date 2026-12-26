@@ -18,6 +18,63 @@
     '💡', '🖱️'
   ];
 
+  // 7x7 pixel glyphs keyed by emoji without the variation selector
+  const PIXEL_ICONS = {
+    '🎙': ['..###..', '..#.#..', '..#.#..', '..###..', '.#####.', '...#...', '..###..'],
+    '🎧': ['..###..', '.#...#.', '#.....#', '#.....#', '##...##', '##...##', '##...##'],
+    '💬': ['.#####.', '#.....#', '#.#.#.#', '#.....#', '#.###.#', '#######', '.#.....'],
+    '🔇': ['..#....', '.##....', '###.#.#', '###..#.', '###.#.#', '.##....', '..#....'],
+    '🔊': ['..#....', '.##..#.', '###...#', '###...#', '###...#', '.##..#.', '..#....'],
+    '🔉': ['..#....', '.##....', '###..#.', '###..#.', '###..#.', '.##....', '..#....'],
+    '⏯': ['#....##', '##...##', '###..##', '####.##', '###..##', '##...##', '#....##'],
+    '⏭': ['.#....#', '.##...#', '.###..#', '.####.#', '.###..#', '.##...#', '.#....#'],
+    '⏮': ['#....#.', '#...##.', '#..###.', '#.####.', '#..###.', '#...##.', '#....#.'],
+    '⏹': ['.......', '.#####.', '.#####.', '.#####.', '.#####.', '.#####.', '.......'],
+    '🖥': ['#######', '#.....#', '#.....#', '#.....#', '#######', '..###..', '.#####.'],
+    '➖': ['.......', '.......', '.......', '.#####.', '.......', '.......', '.......'],
+    '🔲': ['.#####.', '#.....#', '#.###.#', '#.#.#.#', '#.###.#', '#.....#', '.#####.'],
+    '❌': ['##...##', '###.###', '.##.##.', '...#...', '.##.##.', '###.###', '##...##'],
+    '🔄': ['..###.#', '.#...#.', '#......', '#.....#', '......#', '.#...#.', '#.###..'],
+    '🔒': ['..###..', '.#...#.', '.#...#.', '#######', '#..#..#', '#..#..#', '#######'],
+    '🌙': ['..###..', '.##....', '##.....', '##.....', '##.....', '.##....', '..###..'],
+    '📁': ['.###...', '#######', '#.....#', '#.....#', '#.....#', '#.....#', '#######'],
+    '📝': ['#.#.#.#', '#######', '#.....#', '#.#.#.#', '#.....#', '#.#.#.#', '#######'],
+    '🧮': ['#######', '#.....#', '#######', '#.#.#.#', '#.#.#.#', '#.#.#.#', '#######'],
+    '🌐': ['..###..', '.#.#.#.', '#..#..#', '#######', '#..#..#', '.#.#.#.', '..###..'],
+    '📸': ['..###..', '#######', '#.....#', '#.###.#', '#.#.#.#', '#.###.#', '#######'],
+    '⌨': ['#######', '#.#.#.#', '#.#.#.#', '#.....#', '#.#.#.#', '#.###.#', '#######'],
+    '🚀': ['...#...', '..###..', '..#.#..', '..###..', '.##.##.', '##...##', '#..#..#'],
+    '⚡': ['....###', '...###.', '..###..', '.######', '...###.', '..##...', '.##....'],
+    '🎮': ['.......', '.##.##.', '#######', '#.#.#.#', '#######', '.##.##.', '.......'],
+    '🎵': ['...####', '...#...', '...#...', '...#...', '.###...', '####...', '####...'],
+    '📋': ['..###..', '.#...#.', '#######', '#.....#', '#.###.#', '#.....#', '#######'],
+    '🔍': ['.###...', '#...#..', '#...#..', '#...#..', '.###...', '....##.', '.....##'],
+    '⚙': ['.#.#.#.', '.#####.', '###.###', '##...##', '###.###', '.#####.', '.#.#.#.'],
+    '💡': ['..###..', '.#...#.', '#.....#', '#.....#', '.#...#.', '..###..', '..#.#..'],
+    '🖱': ['..###..', '.#...#.', '.#.#.#.', '.#...#.', '.#...#.', '.#...#.', '..###..'],
+    '🎯': ['..###..', '.#...#.', '#..#..#', '#.###.#', '#..#..#', '.#...#.', '..###..'],
+    '✎': ['.....##', '....###', '...###.', '..###..', '.###...', '###....', '##.....'],
+    '✓': ['.......', '......#', '.....##', '##...##', '.##.##.', '..###..', '...#...'],
+    '×': ['##...##', '###.###', '.##.##.', '...#...', '.##.##.', '###.###', '##...##'],
+    '!': ['..###..', '..###..', '..###..', '..###..', '..###..', '.......', '..###..'],
+    '+': ['...#...', '...#...', '...#...', '#######', '...#...', '...#...', '...#...'],
+    '✈': ['...#...', '...#...', '..###..', '#######', '..###..', '...#...', '..#.#..'],
+    '🎨': ['..###..', '.#.#.#.', '#..#..#', '#.....#', '#.#.#.#', '.#...#.', '..###..']
+  };
+
+  const LED_DIGITS = [
+    ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
+    ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
+    ['01110', '10001', '00001', '00010', '00100', '01000', '11111'],
+    ['01110', '10001', '00001', '00110', '00001', '10001', '01110'],
+    ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
+    ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
+    ['01110', '10000', '11110', '10001', '10001', '10001', '01110'],
+    ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
+    ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
+    ['01110', '10001', '10001', '01111', '00001', '00001', '01110']
+  ];
+
   const KEY_NAMES = [];
   const KEY_LABELS = [];
   (function buildKeys() {
@@ -100,18 +157,68 @@
   }
   function rgbParts(n) { n = n >>> 0; return [(n >>> 16) & 255, (n >>> 8) & 255, n & 255]; }
   function hexColor(n) { n = n >>> 0; return '#' + ('000000' + (n & 0xFFFFFF).toString(16)).slice(-6); }
-  function lighten(n, amount) {
-    const p = rgbParts(n);
-    const f = function (v) { return Math.min(255, Math.round(v + (255 - v) * amount)); };
-    return 'rgb(' + f(p[0]) + ',' + f(p[1]) + ',' + f(p[2]) + ')';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function tileAccentStyle(el, color) {
+    if (!el) return;
+    const p = rgbParts(color);
+    el.style.setProperty('--tint', 'rgba(' + p[0] + ',' + p[1] + ',' + p[2] + ',0.22)');
+    el.style.setProperty('--tint-dot', hexColor(color));
   }
-  function darken(n, amount) {
-    const p = rgbParts(n);
-    const k = 1 - amount;
-    const f = function (v) { return Math.max(0, Math.round(v * k)); };
-    return 'rgb(' + f(p[0]) + ',' + f(p[1]) + ',' + f(p[2]) + ')';
+  function pixelRows(icon) { return PIXEL_ICONS[String(icon || '').replace(/\uFE0F/g, '')] || null; }
+  function makePixelIcon(icon) {
+    const rows = pixelRows(icon);
+    if (!rows) {
+      const s = document.createElement('span');
+      s.className = 'px-fallback';
+      s.textContent = icon || DEFAULT_ICON;
+      return s;
+    }
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 7 7');
+    svg.setAttribute('class', 'px-icon');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('shape-rendering', 'crispEdges');
+    let d = '';
+    for (let r = 0; r < 7; r++) {
+      for (let c = 0; c < 7; c++) {
+        if (rows[r].charAt(c) === '#') d += 'M' + c + ',' + r + 'h1v1h-1z';
+      }
+    }
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('fill', 'currentColor');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+    return svg;
   }
-  function tileGradient(color) { return 'linear-gradient(135deg,' + lighten(color, 0.10) + ',' + darken(color, 0.30) + ')'; }
+  function renderPixelInto(el, icon) {
+    if (!el) return;
+    el.textContent = '';
+    el.appendChild(makePixelIcon(icon));
+  }
+  function renderLedCode(box, text) {
+    if (!box) return;
+    const digits = String(text || '').replace(/\D/g, '').slice(0, 6);
+    box.textContent = '';
+    for (let i = 0; i < 6; i++) {
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 5 7');
+      svg.setAttribute('class', 'led-digit' + (i < digits.length ? ' on' : ''));
+      svg.setAttribute('aria-hidden', 'true');
+      const pat = i < digits.length ? LED_DIGITS[Number(digits.charAt(i))] : null;
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 5; c++) {
+          const live = !!pat && pat[r].charAt(c) === '1';
+          const dot = document.createElementNS(SVG_NS, 'circle');
+          dot.setAttribute('cx', String(c + 0.5));
+          dot.setAttribute('cy', String(r + 0.5));
+          dot.setAttribute('r', live ? '0.37' : (pat ? '0.12' : '0.17'));
+          dot.setAttribute('fill', live ? '#F6FAFF' : (pat ? 'rgba(255,255,255,0.11)' : 'rgba(255,255,255,0.14)'));
+          svg.appendChild(dot);
+        }
+      }
+      box.appendChild(svg);
+    }
+  }
   function vibrate(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
   function deviceName() {
     const ua = navigator.userAgent || '';
@@ -146,6 +253,7 @@
   const connectOverlay = $('connectOverlay');
   const btnConnectClose = $('btnConnectClose');
   const etCode = $('etCode');
+  const codeLed = $('codeLed');
   const connectError = $('connectError');
   const btnConnectCancel = $('btnConnectCancel');
   const btnConnectSubmit = $('btnConnectSubmit');
@@ -292,6 +400,7 @@
   function openConnectSheet(error) {
     showConnectError(error || '');
     etCode.value = token || '';
+    renderLedCode(codeLed, etCode.value);
     openSheet(connectOverlay);
   }
 
@@ -349,11 +458,13 @@
         setState('offline');
         openConnectSheet(msg);
         etCode.value = code;
+        renderLedCode(codeLed, code);
       }
     } catch (e) {
       setState('offline');
       openConnectSheet('Нет связи с ПК. Проверьте, что PC Deck Server запущен на компьютере.');
       etCode.value = code;
+      renderLedCode(codeLed, code);
     } finally {
       qrConnecting = false;
     }
@@ -516,10 +627,14 @@
     el.type = 'button';
     el.className = 'tile';
     el.dataset.id = b.id;
-    el.style.background = tileGradient(b.color);
+    tileAccentStyle(el, b.color);
+    const dots = document.createElement('span');
+    dots.className = 'tile-dots';
+    for (let i = 0; i < 4; i++) dots.appendChild(document.createElement('i'));
+    el.appendChild(dots);
     const ic = document.createElement('span');
     ic.className = 'tile-icon';
-    ic.textContent = b.icon || DEFAULT_ICON;
+    ic.appendChild(makePixelIcon(b.icon || DEFAULT_ICON));
     const lb = document.createElement('span');
     lb.className = 'tile-label';
     lb.textContent = b.label || 'Кнопка';
@@ -528,7 +643,7 @@
     if (!isServer) {
       const bd = document.createElement('span');
       bd.className = 'tile-badge';
-      bd.textContent = '✎';
+      bd.appendChild(makePixelIcon('✎'));
       el.appendChild(bd);
     }
     bindTilePress(el, b, isServer);
@@ -547,7 +662,7 @@
       const add = document.createElement('button');
       add.type = 'button';
       add.className = 'tile-add';
-      add.innerHTML = '<span class="plus">+</span><span class="add-label">Добавить</span>';
+      add.innerHTML = '<svg class="plus px-icon" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M3,0h1v1h-1zM3,1h1v1h-1zM3,2h1v1h-1zM0,3h1v1h-1zM1,3h1v1h-1zM2,3h1v1h-1zM3,3h1v1h-1zM4,3h1v1h-1zM5,3h1v1h-1zM6,3h1v1h-1zM3,4h1v1h-1zM3,5h1v1h-1zM3,6h1v1h-1z"/></svg><span class="add-label">Добавить</span>';
       add.addEventListener('click', function () { openEditor(null); });
       addTileEl = add;
       grid.appendChild(add);
@@ -889,7 +1004,7 @@
       const el = document.createElement('button');
       el.type = 'button';
       el.className = 'icon-chip';
-      el.textContent = icon;
+      el.appendChild(makePixelIcon(icon));
       el.addEventListener('click', function () { selectIcon(icon, true); });
       iconRow.appendChild(el);
       iconEls.push({ el: el, icon: icon });
@@ -954,9 +1069,9 @@
 
   function updatePreview() {
     const label = etLabel.value.trim() || 'Кнопка';
-    previewIcon.textContent = selectedIcon || DEFAULT_ICON;
+    renderPixelInto(previewIcon, selectedIcon || DEFAULT_ICON);
     previewLabel.textContent = label;
-    preview.style.background = tileGradient(selectedColor);
+    tileAccentStyle(preview, selectedColor);
   }
 
   function applySpec(spec, fromUser) {
@@ -1108,6 +1223,7 @@
     etCode.addEventListener('input', function () {
       const v = etCode.value.replace(/\D/g, '').slice(0, 6);
       if (v !== etCode.value) etCode.value = v;
+      renderLedCode(codeLed, v);
     });
     etCode.addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter') { ev.preventDefault(); submitConnect(); }
@@ -1145,9 +1261,131 @@
     });
   }
 
+  // ---------- animated dot backdrop (same algorithm as the PC window) ----------
+  const DOT_LEVELS = 40;
+  const DOT_COLORS = (function () {
+    const arr = [];
+    for (let i = 0; i < DOT_LEVELS; i++) {
+      const v = i / (DOT_LEVELS - 1);
+      const mix = v * v;
+      const a = Math.round(13 + 122 * Math.pow(v, 0.85)) / 255;
+      arr.push('rgba(' + Math.round(255 - 115 * mix) + ',' + Math.round(255 - 35 * mix) + ',255,' + a.toFixed(3) + ')');
+    }
+    return arr;
+  })();
+  const DOT_HALO_COLOR = 'rgba(252,254,255,' + (38 / 255).toFixed(3) + ')';
+
+  function dotPhase(gx, gy) {
+    let h = (Math.imul(gx, 374761393) + Math.imul(gy, 668265263)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    h ^= h >>> 16;
+    return (h & 1023) * (Math.PI * 2 / 1024);
+  }
+
+  function initDotField() {
+    const canvas = document.getElementById('dotField');
+    if (!canvas || !canvas.getContext) return;
+    const ctx = canvas.getContext('2d');
+    let w = 0, h = 0, dpr = 1, cols = 0, rows = 0, total = 0;
+    let xs = [], ys = [], phases = null, levels = null, haloX = null, haloY = null, haloN = 0;
+    const buckets = [];
+    for (let i = 0; i < DOT_LEVELS; i++) buckets.push([]);
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      w = Math.max(1, window.innerWidth);
+      h = Math.max(1, window.innerHeight);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      cols = w > 9 ? Math.ceil((w - 9) / 18) : 0;
+      rows = h > 9 ? Math.ceil((h - 9) / 18) : 0;
+      total = cols * rows;
+      xs = new Array(cols);
+      ys = new Array(rows);
+      for (let c = 0; c < cols; c++) xs[c] = 9 + 18 * c;
+      for (let r = 0; r < rows; r++) ys[r] = 9 + 18 * r;
+      phases = new Float32Array(total);
+      levels = new Uint8Array(total);
+      haloX = new Float32Array(total);
+      haloY = new Float32Array(total);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) phases[r * cols + c] = dotPhase(c, r);
+      }
+    }
+
+    function draw(t) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      if (!total) return;
+      const p1 = t * 1.15, p2 = t * 0.85, p3 = t * 2.1, p4 = t * 0.5;
+      haloN = 0;
+      for (let r = 0; r < rows; r++) {
+        const y = ys[r];
+        const row = r * cols;
+        for (let c = 0; c < cols; c++) {
+          const x = xs[c];
+          const wa = Math.sin((x + y * 0.62) * 0.054 - p1);
+          const wb = Math.sin((x * 0.78 - y) * 0.047 + p2);
+          let ca = 0, cb = 0;
+          if (wa > 0) { const a2 = wa * wa; ca = a2 * a2 * wa; }
+          if (wb > 0) { const b2 = wb * wb; cb = b2 * b2 * wb; }
+          const tw = Math.sin(p3 + phases[row + c]);
+          let sp = 0;
+          if (tw > 0) { const s2 = tw * tw; const s4 = s2 * s2; const s8 = s4 * s4; sp = s8 * s8; }
+          const breath = 0.5 + 0.5 * Math.sin(y * 0.05 + x * 0.012 + p4);
+          let v = 0.80 * ca + 0.55 * cb + 0.66 * sp + 0.07 * breath;
+          if (v > 1) v = 1;
+          const li = (v * (DOT_LEVELS - 1) + 0.5) | 0;
+          levels[row + c] = li;
+          if (li > 22) { haloX[haloN] = x - 1; haloY[haloN] = y - 1; haloN++; }
+        }
+      }
+      if (haloN > 0) {
+        ctx.fillStyle = DOT_HALO_COLOR;
+        ctx.beginPath();
+        for (let i = 0; i < haloN; i++) ctx.rect(haloX[i], haloY[i], 3, 3);
+        ctx.fill();
+      }
+      for (let l = 0; l < DOT_LEVELS; l++) buckets[l].length = 0;
+      for (let r = 0; r < rows; r++) {
+        const y = ys[r];
+        const row = r * cols;
+        for (let c = 0; c < cols; c++) buckets[levels[row + c]].push(xs[c], y);
+      }
+      for (let l = 0; l < DOT_LEVELS; l++) {
+        const bk = buckets[l];
+        if (!bk.length) continue;
+        ctx.fillStyle = DOT_COLORS[l];
+        ctx.beginPath();
+        for (let i = 0; i < bk.length; i += 2) ctx.rect(bk[i], bk[i + 1], 1, 1);
+        ctx.fill();
+      }
+    }
+
+    resize();
+    let reduce = false;
+    try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+    if (reduce) {
+      draw(0);
+      window.addEventListener('resize', function () { resize(); draw(0); });
+      return;
+    }
+    const start = performance.now();
+    let last = -1e9;
+    function frame(now) {
+      requestAnimationFrame(frame);
+      if (now - last < 36) return;
+      last = now;
+      draw((now - start) / 1000);
+    }
+    window.addEventListener('resize', resize);
+    requestAnimationFrame(frame);
+  }
+
   // ---------- init ----------
   buttons = loadButtons();
   tileOrder = loadOrder();
+  initDotField();
   initSelects();
   buildColorSwatches();
   initMods();

@@ -5,6 +5,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.util.TypedValue;
 import android.view.View;
@@ -13,18 +14,22 @@ import android.view.ViewGroup;
 public final class Ui {
     private Ui() {}
 
-    public static final int BG = 0xFF0B0F14;
-    public static final int SURFACE = 0xFF151B24;
-    public static final int SURFACE2 = 0xFF1C2532;
-    public static final int STROKE = 0xFF263243;
-    public static final int ACCENT = 0xFF34D399;
-    public static final int ACCENT_DARK = 0xFF10B981;
-    public static final int ON_ACCENT = 0xFF052E1B;
-    public static final int TEXT = 0xFFF8FAFC;
-    public static final int TEXT_SECONDARY = 0xFF94A3B8;
-    public static final int TEXT_MUTED = 0xFF64748B;
-    public static final int DANGER = 0xFFF87171;
-    public static final int AMBER = 0xFFFBBF24;
+    public static final int BG = 0xFF05070A;
+    public static final int SURFACE = 0xFF0D1116;
+    public static final int SURFACE2 = 0xFF11161D;
+    public static final int FIELD = 0xFF0B0F14;
+    public static final int SHEET = 0xFF080B0F;
+    public static final int STROKE = 0x13FFFFFF;
+    public static final int STROKE2 = 0x24FFFFFF;
+    public static final int ACCENT = 0xFF6AD3FF;
+    public static final int ACCENT_DARK = 0xFF2E9FE6;
+    public static final int ON_ACCENT = 0xFF04121C;
+    public static final int TEXT = 0xFFF3F6F8;
+    public static final int TEXT_SECONDARY = 0xFF98A3AF;
+    public static final int TEXT_MUTED = 0xFF5F6B77;
+    public static final int DANGER = 0xFFFF6B6B;
+    public static final int AMBER = 0xFFFFC266;
+    public static final int LIME = 0xFFA8F06A;
 
     public static final int[] PALETTE = new int[] {
             0xFF5865F2, 0xFF6366F1, 0xFF7C3AED, 0xFF8B5CF6,
@@ -59,16 +64,33 @@ public final class Ui {
         return g;
     }
 
-    public static Drawable circleButtonBg(Context c, boolean active) {
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL);
+    public static Drawable iconButtonBg(Context c, boolean active) {
+        float radius = dp(c, 14);
+        int sw = Math.max(1, dp(c, 1));
+        GradientDrawable g;
         if (active) {
-            g.setColor(ACCENT);
+            g = roundedStroke(0x1F6AD3FF, radius, sw, 0x8C6AD3FF);
         } else {
-            g.setColor(SURFACE);
-            g.setStroke(dp(c, 1f), STROKE);
+            g = roundedStroke(SURFACE, radius, sw, STROKE);
         }
-        return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), g, null);
+        return new RippleDrawable(ColorStateList.valueOf(0x2EFFFFFF), g, null);
+    }
+
+    public static Drawable swatchDrawable(Context c, int color, boolean selected) {
+        float radius = dp(c, 8);
+        GradientDrawable inner = rounded(color, radius);
+        if (!selected) return inner;
+        GradientDrawable ring = rounded(Color.WHITE, dp(c, 10));
+        LayerDrawable layers = new LayerDrawable(new Drawable[] { ring, inner });
+        int inset = Math.max(1, dp(c, 2));
+        layers.setLayerInset(1, inset, inset, inset, inset);
+        return layers;
+    }
+
+    public static Drawable formErrorBg(Context c) {
+        GradientDrawable g = roundedStroke(0x14FF6B6B, dp(c, 12), 0, 0);
+        g.setStroke(Math.max(1, dp(c, 1)), 0x4DFF6B6B);
+        return g;
     }
 
     public static int lighten(int color, float amount) {

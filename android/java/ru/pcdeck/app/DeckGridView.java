@@ -14,7 +14,7 @@ public class DeckGridView extends ViewGroup {
 
     public DeckGridView(Context c, AttributeSet attrs) {
         super(c, attrs);
-        gapPx = Ui.dp(c, 12);
+        gapPx = Ui.dp(c, 11);
         minTilePx = Ui.dp(c, 98);
     }
 
@@ -55,7 +55,7 @@ public class DeckGridView extends ViewGroup {
         int cols = columnsFor(width);
         int avail = width - getPaddingLeft() - getPaddingRight();
         int childW = Math.max(0, (avail - gapPx * (cols - 1)) / cols);
-        int childH = Math.round(childW * 1.12f);
+        int childH = Math.round(childW * 1.08f);
         int childWSpec = MeasureSpec.makeMeasureSpec(childW, MeasureSpec.EXACTLY);
         int childHSpec = MeasureSpec.makeMeasureSpec(childH, MeasureSpec.EXACTLY);
         int count = getChildCount();

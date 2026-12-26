@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0B0F14">
+<meta name="theme-color" content="#05070A">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -17,32 +17,46 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+<canvas id="dotField" class="dot-field" aria-hidden="true"></canvas>
 <div id="app" class="app state-offline">
   <header class="header">
     <div class="brand">
-      <div class="logo"><span class="logo-pc">PC</span><span class="logo-deck">DECK</span></div>
+      <svg class="wordmark" viewBox="0 0 43 7" role="img" aria-label="PC Deck" shape-rendering="crispEdges">
+        <g fill="currentColor">
+          <rect x="0" y="0" width="4" height="1"/><rect x="7" y="0" width="3" height="1"/><rect x="16" y="0" width="4" height="1"/><rect x="22" y="0" width="5" height="1"/><rect x="29" y="0" width="3" height="1"/><rect x="34" y="0" width="1" height="1"/>
+          <rect x="0" y="1" width="1" height="1"/><rect x="4" y="1" width="1" height="1"/><rect x="6" y="1" width="1" height="1"/><rect x="10" y="1" width="1" height="1"/><rect x="16" y="1" width="1" height="1"/><rect x="20" y="1" width="1" height="1"/><rect x="22" y="1" width="1" height="1"/><rect x="28" y="1" width="1" height="1"/><rect x="32" y="1" width="1" height="1"/><rect x="34" y="1" width="1" height="1"/><rect x="37" y="1" width="1" height="1"/>
+          <rect x="0" y="2" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/><rect x="6" y="2" width="1" height="1"/><rect x="16" y="2" width="1" height="1"/><rect x="20" y="2" width="1" height="1"/><rect x="22" y="2" width="1" height="1"/><rect x="28" y="2" width="1" height="1"/><rect x="34" y="2" width="1" height="1"/><rect x="36" y="2" width="1" height="1"/>
+          <rect x="0" y="3" width="4" height="1"/><rect x="6" y="3" width="1" height="1"/><rect x="16" y="3" width="1" height="1"/><rect x="20" y="3" width="1" height="1"/><rect x="22" y="3" width="4" height="1"/><rect x="28" y="3" width="1" height="1"/><rect x="34" y="3" width="2" height="1"/>
+          <rect x="0" y="4" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="16" y="4" width="1" height="1"/><rect x="20" y="4" width="1" height="1"/><rect x="22" y="4" width="1" height="1"/><rect x="28" y="4" width="1" height="1"/><rect x="34" y="4" width="1" height="1"/><rect x="36" y="4" width="1" height="1"/>
+          <rect x="0" y="5" width="1" height="1"/><rect x="6" y="5" width="1" height="1"/><rect x="10" y="5" width="1" height="1"/><rect x="16" y="5" width="1" height="1"/><rect x="20" y="5" width="1" height="1"/><rect x="22" y="5" width="1" height="1"/><rect x="28" y="5" width="1" height="1"/><rect x="32" y="5" width="1" height="1"/><rect x="34" y="5" width="1" height="1"/><rect x="37" y="5" width="1" height="1"/>
+          <rect x="0" y="6" width="1" height="1"/><rect x="7" y="6" width="3" height="1"/><rect x="16" y="6" width="4" height="1"/><rect x="22" y="6" width="5" height="1"/><rect x="29" y="6" width="3" height="1"/><rect x="34" y="6" width="1" height="1"/>
+        </g>
+        <rect class="wm-cur" x="41" y="0" width="2" height="7"/>
+      </svg>
       <div class="status">
         <span id="statusDot" class="dot dot-offline"></span>
         <span id="statusText" class="status-text">Не подключено</span>
       </div>
     </div>
-    <button id="btnEdit" class="icon-btn" type="button" aria-label="Режим редактирования" title="Режим редактирования">
-      <svg id="icoEdit" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-      <svg id="icoCheck" class="ic-hidden" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-    </button>
-    <button id="btnSettings" class="icon-btn" type="button" aria-label="Подключение к ПК" title="Подключение к ПК">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-    </button>
+    <div class="header-actions">
+      <button id="btnEdit" class="icon-btn" type="button" aria-label="Режим редактирования" title="Режим редактирования">
+        <svg id="icoEdit" class="ic" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M5,0h1v1h-1zM6,0h1v1h-1zM4,1h1v1h-1zM5,1h1v1h-1zM6,1h1v1h-1zM3,2h1v1h-1zM4,2h1v1h-1zM5,2h1v1h-1zM2,3h1v1h-1zM3,3h1v1h-1zM4,3h1v1h-1zM1,4h1v1h-1zM2,4h1v1h-1zM3,4h1v1h-1zM0,5h1v1h-1zM1,5h1v1h-1zM2,5h1v1h-1zM0,6h1v1h-1zM1,6h1v1h-1z"/></svg>
+        <svg id="icoCheck" class="ic ic-hidden" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M6,1h1v1h-1zM5,2h1v1h-1zM6,2h1v1h-1zM0,3h1v1h-1zM1,3h1v1h-1zM5,3h1v1h-1zM6,3h1v1h-1zM1,4h1v1h-1zM2,4h1v1h-1zM4,4h1v1h-1zM5,4h1v1h-1zM2,5h1v1h-1zM3,5h1v1h-1zM4,5h1v1h-1zM3,6h1v1h-1z"/></svg>
+      </button>
+      <button id="btnSettings" class="icon-btn" type="button" aria-label="Подключение к ПК" title="Подключение к ПК">
+        <svg class="ic" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M1,0h1v1h-1zM3,0h1v1h-1zM5,0h1v1h-1zM1,1h1v1h-1zM2,1h1v1h-1zM3,1h1v1h-1zM4,1h1v1h-1zM5,1h1v1h-1zM0,2h1v1h-1zM1,2h1v1h-1zM2,2h1v1h-1zM4,2h1v1h-1zM5,2h1v1h-1zM6,2h1v1h-1zM0,3h1v1h-1zM1,3h1v1h-1zM5,3h1v1h-1zM6,3h1v1h-1zM0,4h1v1h-1zM1,4h1v1h-1zM2,4h1v1h-1zM4,4h1v1h-1zM5,4h1v1h-1zM6,4h1v1h-1zM1,5h1v1h-1zM2,5h1v1h-1zM3,5h1v1h-1zM4,5h1v1h-1zM5,5h1v1h-1zM1,6h1v1h-1zM3,6h1v1h-1zM5,6h1v1h-1z"/></svg>
+      </button>
+    </div>
   </header>
 
   <button id="offlineBanner" class="banner banner-offline" type="button" hidden>
-    <span class="banner-emoji">📡</span>
+    <span class="banner-glyph"><svg class="ic" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M2,0h1v1h-1zM3,0h1v1h-1zM4,0h1v1h-1zM2,1h1v1h-1zM3,1h1v1h-1zM4,1h1v1h-1zM2,2h1v1h-1zM3,2h1v1h-1zM4,2h1v1h-1zM2,3h1v1h-1zM3,3h1v1h-1zM4,3h1v1h-1zM2,4h1v1h-1zM3,4h1v1h-1zM4,4h1v1h-1zM2,6h1v1h-1zM3,6h1v1h-1zM4,6h1v1h-1z"/></svg></span>
     <span id="offlineBannerText" class="banner-text">ПК не в сети — нажмите, чтобы подключиться</span>
-    <span class="banner-arrow">›</span>
+    <span class="banner-arrow">→</span>
   </button>
 
   <div id="modeBanner" class="banner banner-edit" hidden>
-    <span class="banner-edit-icon">✎</span>
+    <span class="banner-glyph"><svg class="ic" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M5,0h1v1h-1zM6,0h1v1h-1zM4,1h1v1h-1zM5,1h1v1h-1zM6,1h1v1h-1zM3,2h1v1h-1zM4,2h1v1h-1zM5,2h1v1h-1zM2,3h1v1h-1zM3,3h1v1h-1zM4,3h1v1h-1zM1,4h1v1h-1zM2,4h1v1h-1zM3,4h1v1h-1zM0,5h1v1h-1zM1,5h1v1h-1zM2,5h1v1h-1zM0,6h1v1h-1zM1,6h1v1h-1z"/></svg></span>
     <span class="banner-text">Режим редактирования: нажмите — изменить, удерживайте и перетащите — поменять порядок</span>
   </div>
 
@@ -55,14 +69,18 @@
   <div id="connectSheet" class="sheet sheet-connect" role="dialog" aria-modal="true" aria-labelledby="connectTitle">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <h2 id="connectTitle" class="sheet-title">Подключение к ПК</h2>
+      <div class="sheet-heading">
+        <div class="sheet-kicker">PC DECK · СЕАНС</div>
+        <h2 id="connectTitle" class="sheet-title">Подключение к ПК</h2>
+      </div>
       <button id="btnConnectClose" class="icon-btn icon-btn-sm" type="button" aria-label="Закрыть">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <svg class="ic ic-sm" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M0,0h1v1h-1zM1,0h1v1h-1zM5,0h1v1h-1zM6,0h1v1h-1zM0,1h1v1h-1zM1,1h1v1h-1zM2,1h1v1h-1zM4,1h1v1h-1zM5,1h1v1h-1zM6,1h1v1h-1zM1,2h1v1h-1zM2,2h1v1h-1zM4,2h1v1h-1zM5,2h1v1h-1zM3,3h1v1h-1zM1,4h1v1h-1zM2,4h1v1h-1zM4,4h1v1h-1zM5,4h1v1h-1zM0,5h1v1h-1zM1,5h1v1h-1zM2,5h1v1h-1zM4,5h1v1h-1zM5,5h1v1h-1zM6,5h1v1h-1zM0,6h1v1h-1zM1,6h1v1h-1zM5,6h1v1h-1zM6,6h1v1h-1z"/></svg>
       </button>
     </div>
     <div class="sheet-body">
       <p class="sheet-desc">Введите код подключения из окна <b>PC Deck Server</b> на компьютере, к которому подключаетесь. Код показан в окне программы и в меню в трее.</p>
       <div class="section-label">КОД ПОДКЛЮЧЕНИЯ</div>
+      <div id="codeLed" class="led-code" aria-hidden="true"></div>
       <input id="etCode" class="input input-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="Код из 6 цифр" spellcheck="false">
       <div id="connectError" class="form-error" hidden></div>
       <p class="sheet-note">На iPhone проще всего отсканировать QR-код из окна программы камерой — подключение произойдёт автоматически. При первом запуске разрешите серверу доступ в брандмауэре Windows для частных сетей. Телефон и компьютер должны быть в одной сети Wi-Fi.</p>
@@ -79,12 +97,16 @@
   <div id="editorSheet" class="sheet sheet-editor" role="dialog" aria-modal="true" aria-labelledby="editorTitle">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <h2 id="editorTitle" class="sheet-title">Новая кнопка</h2>
+      <div class="sheet-heading">
+        <div class="sheet-kicker">PC DECK · КНОПКА</div>
+        <h2 id="editorTitle" class="sheet-title">Новая кнопка</h2>
+      </div>
     </div>
     <div id="editorBody" class="sheet-body">
       <div class="preview-wrap">
         <div id="preview" class="tile tile-preview">
-          <span id="previewIcon" class="tile-icon">⚡</span>
+          <span class="tile-dots"><i></i><i></i><i></i><i></i></span>
+          <span id="previewIcon" class="tile-icon"></span>
           <span id="previewLabel" class="tile-label">Кнопка</span>
         </div>
       </div>
