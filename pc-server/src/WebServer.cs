@@ -93,6 +93,7 @@ namespace PcDeck
                 try
                 {
                     l = new TcpListener(IPAddress.Any, candidate);
+                    NetInfo.MakeNonInheritable(l.Server);
                     l.Start(64);
                     bound = l;
                     port = candidate;
@@ -238,6 +239,7 @@ namespace PcDeck
                 try
                 {
                     client = listener.AcceptTcpClient();
+                    NetInfo.MakeNonInheritable(client.Client);
                 }
                 catch (SocketException)
                 {

@@ -219,6 +219,10 @@ namespace PcDeck
         private bool updateChecking;
         private bool updateFound;
         private string balloonUrl;
+        private bool balloonSelfUpdate;
+        private UpdateInfo pendingUpdate;
+        private bool updating;
+        private ToolStripMenuItem askOnCloseItem;
 
         public TrayContext(ServerConfig cfg)
         {
@@ -238,6 +242,7 @@ namespace PcDeck
                 System.Threading.ThreadPool.QueueUserWorkItem(delegate { server.BroadcastPrograms(); });
             };
             form.FormClosing += OnFormClosing;
+            form.UpdateRequested += delegate { BeginSelfUpdate(); };
 
             try
             {
@@ -264,6 +269,7 @@ namespace PcDeck
             form.AppendLog("Ожидание подключения телефона…");
 
             ContextMenuStrip menu = new ContextMenuStrip();
+            menu.ShowItemToolTips = true;
             menu.Items.Add("Открыть окно", null, delegate { ShowForm(); });
             menu.Items.Add("Скопировать код подключения", null, delegate { CopyToken(); });
             if (web.Active)
@@ -276,6 +282,11 @@ namespace PcDeck
             }
             menu.Items.Add("Проверить обновления", null, delegate { StartUpdateCheck(true); });
             menu.Items.Add(new ToolStripSeparator());
+            askOnCloseItem = new ToolStripMenuItem("Спрашивать при закрытии");
+            askOnCloseItem.Checked = config.CloseAction == ServerConfig.CloseAsk;
+            askOnCloseItem.ToolTipText = "Спрашивать при закрытии окна: свернуть в трей или закрыть программу. Если снять галочку, крестик будет сразу сворачивать окно в трей.";
+            askOnCloseItem.Click += delegate { ToggleAskOnClose(); };
+            menu.Items.Add(askOnCloseItem);
             menu.Items.Add("Выход", null, delegate { ExitApp(); });
 
             tray = new NotifyIcon();
@@ -283,7 +294,7 @@ namespace PcDeck
             tray.Text = "PC Deck Server · порт " + cfg.Port;
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { ShowForm(); };
-            tray.BalloonTipClicked += delegate { OpenUrl(balloonUrl); };
+            tray.BalloonTipClicked += delegate { OnBalloonClick(); };
             tray.Visible = true;
 
             form.Show();
@@ -297,14 +308,33 @@ namespace PcDeck
             if (e.CloseReason == CloseReason.UserClosing)
             {
                 e.Cancel = true;
-                form.Hide();
-                if (!balloonShown && tray != null)
+                if (config.CloseAction == ServerConfig.CloseTray)
                 {
-                    balloonShown = true;
-                    tray.ShowBalloonTip(2500, "PC Deck работает в трее",
-                        "Сервер не остановлен. Код подключения: " + config.Token,
-                        ToolTipIcon.Info);
+                    HideToTray();
+                    return;
                 }
+                if (config.CloseAction == ServerConfig.CloseExit)
+                {
+                    ExitApp();
+                    return;
+                }
+                int choice;
+                bool remember;
+                using (CloseChoiceDialog dlg = new CloseChoiceDialog())
+                {
+                    dlg.Icon = icon;
+                    dlg.ShowDialog(form);
+                    if (dlg.DialogResult != DialogResult.OK) return;
+                    choice = dlg.Choice;
+                    remember = dlg.Remember;
+                }
+                if (remember)
+                {
+                    config.SetCloseAction(choice == CloseChoiceDialog.ChoiceExit ? ServerConfig.CloseExit : ServerConfig.CloseTray);
+                    if (askOnCloseItem != null) askOnCloseItem.Checked = false;
+                }
+                if (choice == CloseChoiceDialog.ChoiceExit) ExitApp();
+                else HideToTray();
                 return;
             }
             exiting = true;
@@ -312,6 +342,31 @@ namespace PcDeck
             server.Stop();
             web.Stop();
             if (tray != null) tray.Visible = false;
+        }
+
+        private void HideToTray()
+        {
+            form.Hide();
+            if (!balloonShown && tray != null)
+            {
+                balloonShown = true;
+                tray.ShowBalloonTip(2500, "PC Deck работает в трее",
+                    "Сервер не остановлен. Код подключения: " + config.Token,
+                    ToolTipIcon.Info);
+            }
+        }
+
+        private void ToggleAskOnClose()
+        {
+            if (config.CloseAction == ServerConfig.CloseAsk)
+            {
+                config.SetCloseAction(ServerConfig.CloseTray);
+            }
+            else
+            {
+                config.SetCloseAction(ServerConfig.CloseAsk);
+            }
+            if (askOnCloseItem != null) askOnCloseItem.Checked = config.CloseAction == ServerConfig.CloseAsk;
         }
 
         private void StartUpdateChecks()
@@ -334,6 +389,7 @@ namespace PcDeck
         private void StartUpdateCheck(bool manual)
         {
             if (exiting) return;
+            if (updating) return;
             if (updateChecking) return;
             if (updateFound && !manual) return;
             updateChecking = true;
@@ -357,14 +413,14 @@ namespace PcDeck
 
         private void OnUpdateResult(UpdateInfo info, bool manual)
         {
-            if (exiting || form.IsDisposed) return;
+            if (exiting || form.IsDisposed || updating) return;
             if (info == null) info = new UpdateInfo();
             if (!info.Ok)
             {
                 if (manual)
                 {
                     form.AppendLog("Не удалось проверить обновления: " + info.Error);
-                    ShowBalloon(null, "Не удалось проверить обновления",
+                    ShowBalloon(null, false, "Не удалось проверить обновления",
                         "Проверьте подключение к интернету.", ToolTipIcon.Warning);
                 }
                 return;
@@ -372,25 +428,111 @@ namespace PcDeck
             if (info.Available)
             {
                 updateFound = true;
+                pendingUpdate = info;
                 StopUpdateTimer();
-                form.ShowUpdateBanner(info.Version, info.Url);
-                form.AppendLog("Вышла новая версия " + info.Version + ": " + info.Url);
-                ShowBalloon(info.Url, "Доступна новая версия PC Deck " + info.Version,
-                    "Нажмите, чтобы открыть страницу загрузки на GitHub.", ToolTipIcon.Info);
+                bool self = SelfUpdater.CanSelfUpdate(info);
+                bool apk = self && info.ApkAsset != null && info.ApkAsset.Usable;
+                form.ShowUpdateBanner(info.Version, info.Url, self);
+                if (self)
+                {
+                    form.AppendLog("Вышла новая версия " + info.Version + " — нажмите «Обновить» в окне программы или в трее");
+                    ShowBalloon(info.Url, true, "Доступна новая версия PC Deck " + info.Version,
+                        apk ? "Нажмите, чтобы скачать обновление и новый PCDeck.apk." : "Нажмите, чтобы скачать и установить обновление.", ToolTipIcon.Info);
+                }
+                else
+                {
+                    form.AppendLog("Вышла новая версия " + info.Version + ": " + info.Url);
+                    ShowBalloon(info.Url, false, "Доступна новая версия PC Deck " + info.Version,
+                        "Нажмите, чтобы открыть страницу загрузки на GitHub.", ToolTipIcon.Info);
+                }
             }
             else if (manual)
             {
                 form.AppendLog("Обновлений нет: установлена последняя версия " + UpdateChecker.CurrentVersion);
-                ShowBalloon(null, "Обновлений нет",
+                ShowBalloon(null, false, "Обновлений нет",
                     "Установлена последняя версия PC Deck " + UpdateChecker.CurrentVersion + ".", ToolTipIcon.Info);
             }
         }
 
-        private void ShowBalloon(string url, string title, string text, ToolTipIcon icon)
+        private void ShowBalloon(string url, bool selfUpdate, string title, string text, ToolTipIcon icon)
         {
             balloonUrl = url;
+            balloonSelfUpdate = selfUpdate && url != null;
             if (tray == null) return;
             try { tray.ShowBalloonTip(url != null ? 8000 : 4000, title, text, icon); } catch { }
+        }
+
+        private void OnBalloonClick()
+        {
+            if (balloonSelfUpdate)
+            {
+                balloonSelfUpdate = false;
+                BeginSelfUpdate();
+            }
+            else
+            {
+                OpenUrl(balloonUrl);
+            }
+        }
+
+        private void BeginSelfUpdate()
+        {
+            if (exiting || updating) return;
+            UpdateInfo info = pendingUpdate;
+            if (info == null || !SelfUpdater.CanSelfUpdate(info))
+            {
+                OpenUrl(info != null && !string.IsNullOrEmpty(info.Url) ? info.Url : UpdateChecker.ReleasesPageUrl);
+                return;
+            }
+            updating = true;
+            balloonSelfUpdate = false;
+            StopUpdateTimer();
+            form.SetUpdateBusy(true, "Скачивание обновления " + info.Version + "… 0%", 0);
+            form.AppendLog("Загрузка обновления " + info.Version + "…");
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                string summary = "";
+                string error = "";
+                bool ok;
+                try
+                {
+                    ok = SelfUpdater.DownloadAndApply(info, delegate(string text, int pct)
+                    {
+                        if (!form.IsDisposed) form.SetUpdateProgress(text, pct);
+                    }, out summary, out error);
+                }
+                catch (Exception ex)
+                {
+                    ok = false;
+                    error = ex.Message;
+                }
+                if (form.IsDisposed) return;
+                try
+                {
+                    if (ok) form.BeginInvoke(new Action<string>(OnSelfUpdateInstalled), summary);
+                    else form.BeginInvoke(new Action<string>(OnSelfUpdateFailed), error);
+                }
+                catch { }
+            });
+        }
+
+        private void OnSelfUpdateInstalled(string summary)
+        {
+            if (exiting) return;
+            form.AppendLog(summary);
+            ExitApp();
+        }
+
+        private void OnSelfUpdateFailed(string error)
+        {
+            if (exiting) return;
+            updating = false;
+            balloonSelfUpdate = false;
+            form.SetUpdateFailed("Ошибка обновления — скачать с GitHub");
+            form.AppendLog("Не удалось установить обновление: " + error);
+            ShowBalloon(pendingUpdate != null && !string.IsNullOrEmpty(pendingUpdate.Url) ? pendingUpdate.Url : UpdateChecker.ReleasesPageUrl, false,
+                "Не удалось установить обновление",
+                "Скачайте новую версию вручную со страницы релиза на GitHub.", ToolTipIcon.Warning);
         }
 
         private void OpenUrl(string url)
@@ -585,12 +727,16 @@ namespace PcDeck
         private int programsCount;
         private bool updateVisible;
         private bool updateHover;
+        private bool updateSelfUpdate;
+        private bool updateBusy;
+        private int updateProgress = -1;
         private string updateUrl = "";
         private string updateText = "";
         private int contentShift;
         private bool cursorOn = true;
 
         public event Action ProgramsChanged;
+        public event Action UpdateRequested;
 
         public MainForm(ServerConfig cfg)
         {
@@ -1056,6 +1202,18 @@ namespace PcDeck
                     g.FillPath(bg, path);
                 }
                 using (Pen p = new Pen(Color.FromArgb(updateHover ? 180 : 96, 106, 211, 255), 1f)) g.DrawPath(p, path);
+                if (updateProgress > 0)
+                {
+                    int pct = Math.Min(100, updateProgress);
+                    Region oldClip = g.Clip;
+                    g.SetClip(path, CombineMode.Intersect);
+                    using (SolidBrush pb = new SolidBrush(Color.FromArgb(210, 106, 211, 255)))
+                    {
+                        int barW = (int)Math.Round((rect.Width - 2) * pct / 100f);
+                        g.FillRectangle(pb, rect.X + 1, rect.Bottom - 4, barW, 3);
+                    }
+                    g.Clip = oldClip;
+                }
             }
             RectangleF gb = new RectangleF(rect.X + 12, rect.Y + 9, 24, 24);
             using (GraphicsPath gp = IconFactory.RoundedRect(gb, 7f))
@@ -1063,11 +1221,11 @@ namespace PcDeck
                 using (SolidBrush b = new SolidBrush(Color.FromArgb(28, 106, 211, 255))) g.FillPath(b, gp);
                 using (Pen p = new Pen(Color.FromArgb(120, 106, 211, 255), 1f)) g.DrawPath(p, gp);
             }
-            PixelIcons.Draw(g, "↑", new RectangleF(gb.X + 5, gb.Y + 5, 14, 14), Theme.Accent);
+            PixelIcons.Draw(g, updateBusy ? "🔄" : "↑", new RectangleF(gb.X + 5, gb.Y + 5, 14, 14), Theme.Accent);
             g.SmoothingMode = old;
             string txt = FitText(g, updateText, fBanner, rect.Width - 86);
             DrawPlain(g, txt, fBanner, Color.FromArgb(240, 248, 255), rect.X + 46, rect.Y + 15);
-            DrawPlain(g, "→", fBanner, Theme.Accent, rect.Right - 30, rect.Y + 15);
+            if (!updateBusy) DrawPlain(g, "→", fBanner, Theme.Accent, rect.Right - 30, rect.Y + 15);
         }
 
         private void DrawCodeCard(Graphics g, int dy)
@@ -1288,16 +1446,21 @@ namespace PcDeck
             if (handler != null) handler();
         }
 
-        public void ShowUpdateBanner(string version, string url)
+        public void ShowUpdateBanner(string version, string url, bool selfUpdate)
         {
             if (IsDisposed) return;
             if (InvokeRequired)
             {
-                try { BeginInvoke(new Action<string, string>(ShowUpdateBanner), version, url); } catch { }
+                try { BeginInvoke(new Action<string, string, bool>(ShowUpdateBanner), version, url, selfUpdate); } catch { }
                 return;
             }
             updateUrl = url ?? "";
-            updateText = "Вышла новая версия " + version + " — скачать с GitHub";
+            updateSelfUpdate = selfUpdate;
+            updateBusy = false;
+            updateProgress = -1;
+            updateText = selfUpdate
+                ? "Обновить до " + version + " — скачать и установить"
+                : "Вышла новая версия " + version + " — скачать с GitHub";
             if (!updateVisible)
             {
                 updateVisible = true;
@@ -1308,10 +1471,57 @@ namespace PcDeck
             Invalidate();
         }
 
+        public void SetUpdateBusy(bool busy, string text, int percent)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action<bool, string, int>(SetUpdateBusy), busy, text, percent); } catch { }
+                return;
+            }
+            updateBusy = busy;
+            if (text != null) updateText = text;
+            updateProgress = percent;
+            if (busy && updateHover)
+            {
+                updateHover = false;
+                Cursor = Cursors.Default;
+            }
+            Invalidate(UpdateBannerRect);
+        }
+
+        public void SetUpdateProgress(string text, int percent)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action<string, int>(SetUpdateProgress), text, percent); } catch { }
+                return;
+            }
+            if (text != null) updateText = text;
+            updateProgress = percent;
+            Invalidate(UpdateBannerRect);
+        }
+
+        public void SetUpdateFailed(string text)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action<string>(SetUpdateFailed), text); } catch { }
+                return;
+            }
+            updateBusy = false;
+            updateSelfUpdate = false;
+            updateProgress = -1;
+            if (text != null) updateText = text;
+            Invalidate(UpdateBannerRect);
+        }
+
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            bool hov = updateVisible && UpdateBannerRect.Contains(e.Location);
+            bool hov = updateVisible && !updateBusy && UpdateBannerRect.Contains(e.Location);
             if (hov != updateHover)
             {
                 updateHover = hov;
@@ -1334,7 +1544,16 @@ namespace PcDeck
         protected override void OnMouseClick(MouseEventArgs e)
         {
             base.OnMouseClick(e);
-            if (updateVisible && UpdateBannerRect.Contains(e.Location)) OpenUpdateUrl();
+            if (!updateVisible || updateBusy || !UpdateBannerRect.Contains(e.Location)) return;
+            if (updateSelfUpdate)
+            {
+                Action handler = UpdateRequested;
+                if (handler != null) handler();
+            }
+            else
+            {
+                OpenUpdateUrl();
+            }
         }
 
         private void OpenUpdateUrl()

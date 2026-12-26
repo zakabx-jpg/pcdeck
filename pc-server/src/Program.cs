@@ -9,14 +9,10 @@ namespace PcDeck
 {
     static class Program
     {
-        [DllImport("kernel32.dll")]
-        private static extern IntPtr GetConsoleWindow();
+        private const uint ATTACH_PARENT_PROCESS = 0xFFFFFFFF;
 
         [DllImport("kernel32.dll")]
-        private static extern uint GetConsoleProcessList(uint[] processList, uint processCount);
-
-        [DllImport("user32.dll")]
-        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        private static extern bool AttachConsole(uint dwProcessId);
 
         [STAThread]
         static void Main(string[] args)
@@ -45,25 +41,12 @@ namespace PcDeck
                 if (a == "--no-web") cfg.WebPort = 0;
             }
 
+            ThreadPool.QueueUserWorkItem(delegate { SelfUpdater.CleanupLeftovers(); });
+
             if (console)
             {
                 RunConsole(cfg);
                 return;
-            }
-
-            // Hide the console only when this process owns it (double-click launch).
-            try
-            {
-                uint[] list = new uint[4];
-                uint count = GetConsoleProcessList(list, (uint)list.Length);
-                if (count == 1)
-                {
-                    IntPtr hwnd = GetConsoleWindow();
-                    if (hwnd != IntPtr.Zero) ShowWindow(hwnd, 0);
-                }
-            }
-            catch
-            {
             }
 
             Application.EnableVisualStyles();
@@ -82,16 +65,24 @@ namespace PcDeck
 
         private static void RunConsole(ServerConfig cfg)
         {
+            // GUI-subsystem exe: borrow the launching terminal for --console output.
+            try { AttachConsole(ATTACH_PARENT_PROCESS); } catch { }
             try { Console.OutputEncoding = Encoding.UTF8; } catch { }
             List<string> ips = NetInfo.GetLocalIPv4();
             DeckServer server = new DeckServer(cfg);
             WebServer web = new WebServer(cfg);
             ManualResetEvent exit = new ManualResetEvent(false);
-            Console.CancelKeyPress += delegate(object sender, ConsoleCancelEventArgs e)
+            try
             {
-                e.Cancel = true;
-                exit.Set();
-            };
+                Console.CancelKeyPress += delegate(object sender, ConsoleCancelEventArgs e)
+                {
+                    e.Cancel = true;
+                    exit.Set();
+                };
+            }
+            catch
+            {
+            }
             try
             {
                 server.Start();

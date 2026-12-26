@@ -62,6 +62,7 @@ namespace PcDeck
             try
             {
                 tcp = new TcpListener(IPAddress.Any, config.Port);
+                NetInfo.MakeNonInheritable(tcp.Server);
                 tcp.Start(16);
             }
             catch
@@ -210,6 +211,7 @@ namespace PcDeck
                 try
                 {
                     client = tcp.AcceptTcpClient();
+                    NetInfo.MakeNonInheritable(client.Client);
                 }
                 catch
                 {
@@ -397,6 +399,7 @@ namespace PcDeck
             try
             {
                 udp = new UdpClient();
+                NetInfo.MakeNonInheritable(udp.Client);
                 udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 udp.ExclusiveAddressUse = false;
                 udp.Client.Bind(new IPEndPoint(IPAddress.Any, config.DiscoveryPort));

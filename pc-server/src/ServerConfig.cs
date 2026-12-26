@@ -8,10 +8,15 @@ namespace PcDeck
 {
     public class ServerConfig
     {
+        public const string CloseAsk = "";
+        public const string CloseTray = "tray";
+        public const string CloseExit = "exit";
+
         public int Port = 8765;
         public int DiscoveryPort = 47777;
         public int WebPort = 8080;
         public string Token = "";
+        public string CloseAction = CloseAsk;
 
         public readonly List<ProgramItem> Programs = new List<ProgramItem>();
         private readonly object programsLock = new object();
@@ -46,6 +51,11 @@ namespace PcDeck
                         if (map.ContainsKey("discoveryPort")) cfg.DiscoveryPort = Convert.ToInt32(map["discoveryPort"]);
                         if (map.ContainsKey("webPort")) cfg.WebPort = Convert.ToInt32(map["webPort"]);
                         if (map.ContainsKey("token")) cfg.Token = Convert.ToString(map["token"]);
+                        if (map.ContainsKey("closeAction"))
+                        {
+                            string ca = Convert.ToString(map["closeAction"]).Trim().ToLowerInvariant();
+                            if (ca == CloseTray || ca == CloseExit) cfg.CloseAction = ca;
+                        }
                         if (map.ContainsKey("programs")) LoadPrograms(cfg, map["programs"]);
                     }
                 }
@@ -70,6 +80,7 @@ namespace PcDeck
                 map["discoveryPort"] = DiscoveryPort;
                 map["webPort"] = WebPort;
                 map["token"] = Token;
+                map["closeAction"] = CloseAction;
                 List<Dictionary<string, object>> prog = new List<Dictionary<string, object>>();
                 lock (programsLock)
                 {
@@ -91,6 +102,12 @@ namespace PcDeck
             catch
             {
             }
+        }
+
+        public void SetCloseAction(string action)
+        {
+            CloseAction = (action == CloseTray || action == CloseExit) ? action : CloseAsk;
+            Save();
         }
 
         public List<ProgramItem> SnapshotPrograms()

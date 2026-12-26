@@ -3,11 +3,27 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 
 namespace PcDeck
 {
     public static class NetInfo
     {
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetHandleInformation(IntPtr hObject, int dwMask, int dwFlags);
+
+        // .NET Framework sockets are inheritable; child processes launched by the server would otherwise keep listeners open.
+        public static void MakeNonInheritable(Socket s)
+        {
+            try
+            {
+                if (s != null) SetHandleInformation(s.Handle, 1, 0);
+            }
+            catch
+            {
+            }
+        }
+
         public static List<string> GetLocalIPv4()
         {
             List<string> primary = new List<string>();
