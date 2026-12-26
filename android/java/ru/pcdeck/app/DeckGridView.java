@@ -25,6 +25,14 @@ public class DeckGridView extends ViewGroup {
         return Math.max(3, Math.min(6, cols));
     }
 
+    public int getColumnCount() {
+        return columnsFor(getWidth());
+    }
+
+    public int getGapPx() {
+        return gapPx;
+    }
+
     @Override
     protected LayoutParams generateDefaultLayoutParams() {
         return new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);

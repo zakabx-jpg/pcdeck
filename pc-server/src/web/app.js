@@ -82,6 +82,7 @@
   const STORE_PC = 'pcdeck.web.pcName';
   const STORE_BUTTONS = 'pcdeck.web.buttons';
   const STORE_CLIENT = 'pcdeck.web.clientId';
+  const STORE_ORDER = 'pcdeck.web.order';
 
   // ---------- tiny helpers ----------
   const $ = function (id) { return document.getElementById(id); };
@@ -139,6 +140,7 @@
   const offlineBanner = $('offlineBanner');
   const offlineBannerText = $('offlineBannerText');
   const modeBanner = $('modeBanner');
+  const scrollEl = $('scroll');
   const grid = $('grid');
 
   const connectOverlay = $('connectOverlay');
@@ -420,6 +422,7 @@
   // ---------- buttons managed on the PC ----------
   let serverButtons = [];
   let serverButtonsSig = '[]';
+  let serverButtonsSynced = false;
 
   function normalizeServerButton(o) {
     o = o || {};
@@ -438,14 +441,66 @@
     if (!Array.isArray(list)) return;
     const norm = list.map(normalizeServerButton);
     const sig = JSON.stringify(norm);
-    if (sig === serverButtonsSig) return;
+    const first = !serverButtonsSynced;
+    serverButtonsSynced = true;
+    if (sig === serverButtonsSig && !first) return;
     serverButtons = norm;
     serverButtonsSig = sig;
     renderGrid();
   }
 
+  // ---------- tile order ----------
+  let tileOrder = [];
+  function loadOrder() {
+    const raw = LS.get(STORE_ORDER, null);
+    if (raw == null) return [];
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        return arr.filter(function (x) { return typeof x === 'string' && x.length > 0; });
+      }
+    } catch (e) {}
+    return [];
+  }
+  function saveOrder() { LS.set(STORE_ORDER, JSON.stringify(tileOrder)); }
+
+  function buildOrderedTiles() {
+    const byId = {};
+    buttons.forEach(function (b) { byId[b.id] = { b: b, isServer: false }; });
+    serverButtons.forEach(function (b) { byId[b.id] = { b: b, isServer: true }; });
+    const ordered = [];
+    const used = {};
+    const keptOrder = [];
+    tileOrder.forEach(function (id) {
+      if (byId[id]) {
+        if (!used[id]) { used[id] = true; ordered.push(byId[id]); keptOrder.push(id); }
+      } else if (!serverButtonsSynced) {
+        keptOrder.push(id);
+      }
+    });
+    buttons.forEach(function (b) {
+      if (!used[b.id]) { used[b.id] = true; ordered.push({ b: b, isServer: false }); keptOrder.push(b.id); }
+    });
+    serverButtons.forEach(function (b) {
+      if (!used[b.id]) { used[b.id] = true; ordered.push({ b: b, isServer: true }); keptOrder.push(b.id); }
+    });
+    let changed = tileOrder.length !== keptOrder.length;
+    if (!changed) {
+      for (let i = 0; i < keptOrder.length; i++) {
+        if (keptOrder[i] !== tileOrder[i]) { changed = true; break; }
+      }
+    }
+    if (changed) {
+      tileOrder = keptOrder;
+      saveOrder();
+    }
+    return ordered;
+  }
+
   // ---------- deck grid ----------
   let editMode = false;
+  let addTileEl = null;
+  let dragState = null;
 
   function toggleEditMode(on) {
     editMode = !!on;
@@ -460,6 +515,7 @@
     const el = document.createElement('button');
     el.type = 'button';
     el.className = 'tile';
+    el.dataset.id = b.id;
     el.style.background = tileGradient(b.color);
     const ic = document.createElement('span');
     ic.className = 'tile-icon';
@@ -480,16 +536,20 @@
   }
 
   function renderGrid() {
+    if (dragState) finishDrag(false);
     grid.textContent = '';
+    addTileEl = null;
     grid.classList.toggle('editing', editMode);
-    buttons.forEach(function (b) { grid.appendChild(makeTile(b, false)); });
-    serverButtons.forEach(function (b) { grid.appendChild(makeTile(b, true)); });
+    buildOrderedTiles().forEach(function (item) {
+      grid.appendChild(makeTile(item.b, item.isServer));
+    });
     if (editMode || (buttons.length === 0 && serverButtons.length === 0)) {
       const add = document.createElement('button');
       add.type = 'button';
       add.className = 'tile-add';
       add.innerHTML = '<span class="plus">+</span><span class="add-label">Добавить</span>';
       add.addEventListener('click', function () { openEditor(null); });
+      addTileEl = add;
       grid.appendChild(add);
     }
   }
@@ -498,7 +558,8 @@
     let timer = null;
     let longFired = false;
     let tracking = false;
-    let downX = 0, downY = 0;
+    let downX = 0, downY = 0, lastX = 0, lastY = 0;
+    let pointerId = null;
 
     function clear() {
       if (timer) { clearTimeout(timer); timer = null; }
@@ -507,23 +568,35 @@
 
     el.addEventListener('pointerdown', function (ev) {
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      if (dragState) return;
       longFired = false;
-      if (isServer) return;
+      if (!editMode && isServer) return;
       downX = ev.clientX;
       downY = ev.clientY;
+      lastX = downX;
+      lastY = downY;
+      pointerId = ev.pointerId;
       tracking = true;
       if (timer) clearTimeout(timer);
       timer = setTimeout(function () {
         timer = null;
         if (!tracking) return;
         tracking = false;
-        longFired = true;
-        vibrate(12);
-        openEditor(b);
-      }, 550);
+        if (editMode) {
+          longFired = true;
+          vibrate(15);
+          startTileDrag(el, b, pointerId, lastX, lastY);
+        } else if (!isServer) {
+          longFired = true;
+          vibrate(12);
+          openEditor(b);
+        }
+      }, 420);
     });
     el.addEventListener('pointermove', function (ev) {
-      if (!tracking) return;
+      if (!tracking || ev.pointerId !== pointerId) return;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
       if (Math.abs(ev.clientX - downX) > 12 || Math.abs(ev.clientY - downY) > 12) clear();
     });
     el.addEventListener('pointerup', clear);
@@ -539,6 +612,149 @@
         triggerAction(b, el);
       }
     });
+  }
+
+  // ---------- tile dragging (edit mode) ----------
+  function startTileDrag(el, b, pointerId, px, py) {
+    if (dragState || !editMode) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const ghost = el.cloneNode(true);
+    ghost.classList.add('drag-ghost');
+    ghost.classList.remove('drag-source', 'pulse');
+    ghost.style.width = rect.width + 'px';
+    ghost.style.height = rect.height + 'px';
+    ghost.style.left = '0px';
+    ghost.style.top = '0px';
+    document.body.appendChild(ghost);
+    el.classList.add('drag-source');
+    document.body.classList.add('dragging-tile');
+    const order = Array.prototype.map.call(grid.querySelectorAll('.tile'), function (t) { return t.dataset.id; });
+    dragState = {
+      id: b.id,
+      el: el,
+      ghost: ghost,
+      pointerId: pointerId,
+      startOrder: order.slice(),
+      x: px,
+      y: py,
+      grabX: px - rect.left,
+      grabY: py - rect.top,
+      raf: 0
+    };
+    window.addEventListener('pointermove', onDragMove);
+    window.addEventListener('pointerup', onDragUp);
+    window.addEventListener('pointercancel', onDragCancel);
+    document.addEventListener('touchmove', onDragTouchMove, { passive: false });
+    moveGhost();
+    dragState.raf = requestAnimationFrame(dragAutoScroll);
+  }
+
+  function moveGhost() {
+    if (!dragState) return;
+    dragState.ghost.style.transform =
+      'translate(' + (dragState.x - dragState.grabX) + 'px,' + (dragState.y - dragState.grabY) + 'px) scale(1.04)';
+  }
+
+  function updateDragTarget() {
+    if (!dragState) return;
+    const tiles = Array.prototype.slice.call(grid.querySelectorAll('.tile'));
+    if (tiles.length === 0) return;
+    const x = dragState.x;
+    const y = dragState.y;
+    let target = -1;
+    if (addTileEl) {
+      const ar = addTileEl.getBoundingClientRect();
+      if (x >= ar.left && x <= ar.right && y >= ar.top && y <= ar.bottom) target = tiles.length - 1;
+    }
+    if (target < 0) {
+      let bestDist = Infinity;
+      for (let i = 0; i < tiles.length; i++) {
+        const r = tiles[i].getBoundingClientRect();
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) { target = i; break; }
+        const dx = r.left + r.width / 2 - x;
+        const dy = r.top + r.height / 2 - y;
+        const d = dx * dx + dy * dy;
+        if (d < bestDist) { bestDist = d; target = i; }
+      }
+    }
+    const from = tiles.indexOf(dragState.el);
+    if (from < 0 || target < 0 || from === target) return;
+    const moved = tiles.splice(from, 1)[0];
+    tiles.splice(target, 0, moved);
+    tiles.forEach(function (t) { grid.appendChild(t); });
+    if (addTileEl) grid.appendChild(addTileEl);
+    tileOrder = tiles.map(function (t) { return t.dataset.id; });
+  }
+
+  function dragAutoScroll() {
+    if (!dragState) return;
+    const r = scrollEl.getBoundingClientRect();
+    const edge = 56;
+    const maxStep = 10;
+    let dy = 0;
+    if (dragState.y < r.top + edge) {
+      dy = -Math.max(3, Math.min(maxStep, Math.ceil((r.top + edge - dragState.y) / 4)));
+    } else if (dragState.y > r.bottom - edge) {
+      dy = Math.max(3, Math.min(maxStep, Math.ceil((dragState.y - (r.bottom - edge)) / 4)));
+    }
+    if (dy !== 0) {
+      const before = scrollEl.scrollTop;
+      scrollEl.scrollTop += dy;
+      if (scrollEl.scrollTop !== before) updateDragTarget();
+    }
+    if (dragState) dragState.raf = requestAnimationFrame(dragAutoScroll);
+  }
+
+  function onDragMove(ev) {
+    if (!dragState) return;
+    if (dragState.pointerId != null && ev.pointerId !== dragState.pointerId) return;
+    dragState.x = ev.clientX;
+    dragState.y = ev.clientY;
+    moveGhost();
+    updateDragTarget();
+  }
+
+  function onDragUp(ev) {
+    if (!dragState) return;
+    if (dragState.pointerId != null && ev.pointerId !== dragState.pointerId) return;
+    dragState.x = ev.clientX;
+    dragState.y = ev.clientY;
+    updateDragTarget();
+    finishDrag(true);
+  }
+
+  function onDragCancel(ev) {
+    if (!dragState) return;
+    if (ev && dragState.pointerId != null && ev.pointerId !== dragState.pointerId) return;
+    finishDrag(false);
+  }
+
+  function onDragTouchMove(ev) {
+    if (dragState) ev.preventDefault();
+  }
+
+  function finishDrag(commit) {
+    if (!dragState) return;
+    const st = dragState;
+    dragState = null;
+    if (st.raf) cancelAnimationFrame(st.raf);
+    window.removeEventListener('pointermove', onDragMove);
+    window.removeEventListener('pointerup', onDragUp);
+    window.removeEventListener('pointercancel', onDragCancel);
+    document.removeEventListener('touchmove', onDragTouchMove);
+    if (st.ghost && st.ghost.parentNode) st.ghost.parentNode.removeChild(st.ghost);
+    if (st.el) st.el.classList.remove('drag-source');
+    document.body.classList.remove('dragging-tile');
+    if (commit) {
+      const tiles = Array.prototype.slice.call(grid.querySelectorAll('.tile'));
+      tileOrder = tiles.map(function (t) { return t.dataset.id; });
+      saveOrder();
+      vibrate(8);
+    } else {
+      tileOrder = st.startOrder.slice();
+    }
+    renderGrid();
   }
 
   async function triggerAction(b, tile) {
@@ -931,6 +1147,7 @@
 
   // ---------- init ----------
   buttons = loadButtons();
+  tileOrder = loadOrder();
   initSelects();
   buildColorSwatches();
   initMods();

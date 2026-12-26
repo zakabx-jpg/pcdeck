@@ -3,6 +3,7 @@ package ru.pcdeck.app;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ public class ButtonStore {
     private static final String KEY_PC_NAME = "pc_name";
     private static final String KEY_BUTTONS = "buttons";
     private static final String KEY_SERVER_BUTTONS = "server_buttons";
+    private static final String KEY_TILE_ORDER = "tile_order";
     private static final int DEFAULT_PORT = 8765;
 
     private final SharedPreferences prefs;
@@ -77,6 +79,31 @@ public class ButtonStore {
 
     public void saveServerButtons(List<DeckButton> buttons) {
         prefs.edit().putString(KEY_SERVER_BUTTONS, DeckButton.toListJson(buttons)).apply();
+    }
+
+    public List<String> loadOrder() {
+        List<String> order = new ArrayList<>();
+        String json = prefs.getString(KEY_TILE_ORDER, null);
+        if (json == null) return order;
+        try {
+            JSONArray arr = new JSONArray(json);
+            for (int i = 0; i < arr.length(); i++) {
+                Object v = arr.opt(i);
+                if (v instanceof String && !((String) v).isEmpty()) order.add((String) v);
+            }
+        } catch (Exception ignored) {
+        }
+        return order;
+    }
+
+    public void saveOrder(List<String> order) {
+        JSONArray arr = new JSONArray();
+        if (order != null) {
+            for (String id : order) {
+                if (id != null) arr.put(id);
+            }
+        }
+        prefs.edit().putString(KEY_TILE_ORDER, arr.toString()).apply();
     }
 
     public static List<DeckButton> createDefaults() {

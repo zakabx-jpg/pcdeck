@@ -1,29 +1,44 @@
 package ru.pcdeck.app;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.view.DragEvent;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.ImageButton;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 public class MainActivity extends Activity implements DeckClient.Listener {
     private ButtonStore store;
     private DeckClient client;
     private final List<DeckButton> buttons = new ArrayList<>();
     private final List<DeckButton> serverButtons = new ArrayList<>();
+    private final List<String> tileOrder = new ArrayList<>();
+    private final List<DeckButton> displayedButtons = new ArrayList<>();
+    private String draggingId = null;
+    private List<String> dragStartOrder = null;
+    private float dragX;
+    private float dragY;
+    private Handler dragHandler;
     private boolean editMode = false;
     private boolean authDialogShown = false;
 
@@ -34,6 +49,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
     private View offlineBanner;
     private TextView offlineBannerText;
     private View modeBanner;
+    private ScrollView scrollView;
     private DeckGridView grid;
     private ConnectionDialog connectDialog;
 
@@ -46,6 +62,8 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         store = new ButtonStore(this);
         buttons.addAll(store.loadButtons());
         serverButtons.addAll(store.loadServerButtons());
+        tileOrder.addAll(store.loadOrder());
+        dragHandler = new Handler();
 
         root = findViewById(R.id.root);
         statusDot = findViewById(R.id.statusDot);
@@ -54,7 +72,9 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         offlineBanner = findViewById(R.id.offlineBanner);
         offlineBannerText = findViewById(R.id.offlineBannerText);
         modeBanner = findViewById(R.id.modeBanner);
+        scrollView = (ScrollView) findViewById(R.id.scroll);
         grid = findViewById(R.id.grid);
+        grid.setOnDragListener(gridDragListener);
         View btnSettings = findViewById(R.id.btnSettings);
 
         applyInsets();
@@ -156,14 +176,22 @@ public class MainActivity extends Activity implements DeckClient.Listener {
 
     private void renderGrid() {
         grid.removeAllViews();
-        for (final DeckButton b : buttons) {
+        List<DeckButton> ordered = buildOrderedTiles();
+        displayedButtons.clear();
+        displayedButtons.addAll(ordered);
+        Set<String> serverIds = new HashSet<>();
+        for (DeckButton b : serverButtons) serverIds.add(b.id);
+        for (final DeckButton b : ordered) {
+            final boolean fromServer = serverIds.contains(b.id);
             final TileView tile = new TileView(this, false, b.icon, b.label, b.color);
-            tile.setEditBadge(editMode);
+            tile.setEditBadge(editMode && !fromServer);
+            if (b.id != null && b.id.equals(draggingId)) tile.setAlpha(0.25f);
             tile.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     if (editMode) {
-                        openEditor(b);
+                        if (fromServer) toast("Кнопка с компьютера — измените её в PC Deck Server");
+                        else openEditor(b);
                     } else {
                         triggerAction(b, tile);
                     }
@@ -172,29 +200,15 @@ public class MainActivity extends Activity implements DeckClient.Listener {
             tile.setOnLongClickListener(new View.OnLongClickListener() {
                 @Override
                 public boolean onLongClick(View v) {
-                    openEditor(b);
-                    return true;
-                }
-            });
-            grid.addView(tile);
-        }
-        for (final DeckButton b : serverButtons) {
-            final TileView tile = new TileView(this, false, b.icon, b.label, b.color);
-            tile.setEditBadge(false);
-            tile.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
                     if (editMode) {
+                        startTileDrag(tile, b.id);
+                        return true;
+                    }
+                    if (fromServer) {
                         toast("Кнопка с компьютера — измените её в PC Deck Server");
-                    } else {
-                        triggerAction(b, tile);
+                        return true;
                     }
-                }
-            });
-            tile.setOnLongClickListener(new View.OnLongClickListener() {
-                @Override
-                public boolean onLongClick(View v) {
-                    toast("Кнопка с компьютера — измените её в PC Deck Server");
+                    openEditor(b);
                     return true;
                 }
             });
@@ -210,6 +224,176 @@ public class MainActivity extends Activity implements DeckClient.Listener {
             });
             grid.addView(add);
         }
+    }
+
+    private List<DeckButton> buildOrderedTiles() {
+        Map<String, DeckButton> byId = new LinkedHashMap<>();
+        for (DeckButton b : buttons) if (b.id != null) byId.put(b.id, b);
+        for (DeckButton b : serverButtons) if (b.id != null) byId.put(b.id, b);
+        List<DeckButton> ordered = new ArrayList<>();
+        Set<String> used = new HashSet<>();
+        for (String id : tileOrder) {
+            DeckButton b = byId.get(id);
+            if (b != null && used.add(id)) ordered.add(b);
+        }
+        for (DeckButton b : buttons) if (b.id != null && used.add(b.id)) ordered.add(b);
+        for (DeckButton b : serverButtons) if (b.id != null && used.add(b.id)) ordered.add(b);
+        boolean changed = tileOrder.size() != ordered.size();
+        if (!changed) {
+            for (int i = 0; i < ordered.size(); i++) {
+                if (!ordered.get(i).id.equals(tileOrder.get(i))) {
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if (changed) {
+            tileOrder.clear();
+            for (DeckButton b : ordered) tileOrder.add(b.id);
+            store.saveOrder(tileOrder);
+        }
+        return ordered;
+    }
+
+    private final View.OnDragListener gridDragListener = new View.OnDragListener() {
+        @Override
+        public boolean onDrag(View v, DragEvent event) {
+            return handleGridDrag(event);
+        }
+    };
+
+    private final Runnable dragAutoScroll = new Runnable() {
+        @Override
+        public void run() {
+            if (draggingId == null || scrollView == null) return;
+            int top = scrollView.getScrollY();
+            int bottom = top + scrollView.getHeight();
+            int edge = Ui.dp(MainActivity.this, 56);
+            int step = Ui.dp(MainActivity.this, 6);
+            int dy = 0;
+            if (!Float.isNaN(dragY)) {
+                if (dragY < top + edge) dy = -step;
+                else if (dragY > bottom - edge) dy = step;
+            }
+            if (dy != 0) {
+                scrollView.scrollBy(0, dy);
+                dragY -= dy;
+                int target = tileIndexAt(dragX, dragY);
+                if (target >= 0) moveDraggedTo(target);
+            }
+            dragHandler.postDelayed(this, 16);
+        }
+    };
+
+    private void startTileDrag(View tile, String id) {
+        if (!editMode || draggingId != null || id == null || Build.VERSION.SDK_INT < 24) return;
+        try {
+            draggingId = id;
+            dragStartOrder = new ArrayList<>(tileOrder);
+            ClipData data = ClipData.newPlainText("pcdeck-tile", id);
+            boolean started = tile.startDragAndDrop(data, new View.DragShadowBuilder(tile), id, 0);
+            if (!started) {
+                draggingId = null;
+                dragStartOrder = null;
+            } else {
+                tile.setAlpha(0.25f);
+                tile.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            }
+        } catch (Exception e) {
+            draggingId = null;
+            dragStartOrder = null;
+        }
+    }
+
+    private boolean handleGridDrag(DragEvent event) {
+        switch (event.getAction()) {
+            case DragEvent.ACTION_DRAG_STARTED:
+                if (draggingId != null && draggingId.equals(event.getLocalState())) {
+                    dragX = Float.NaN;
+                    dragY = Float.NaN;
+                    dragHandler.removeCallbacks(dragAutoScroll);
+                    dragHandler.postDelayed(dragAutoScroll, 16);
+                    return true;
+                }
+                return false;
+            case DragEvent.ACTION_DRAG_LOCATION:
+                if (draggingId != null) {
+                    dragX = event.getX();
+                    dragY = event.getY();
+                    int target = tileIndexAt(dragX, dragY);
+                    if (target >= 0) moveDraggedTo(target);
+                }
+                return true;
+            case DragEvent.ACTION_DROP:
+                if (draggingId == null) return false;
+                dragHandler.removeCallbacks(dragAutoScroll);
+                int target = tileIndexAt(event.getX(), event.getY());
+                if (target >= 0) moveDraggedTo(target);
+                draggingId = null;
+                dragStartOrder = null;
+                store.saveOrder(tileOrder);
+                grid.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                renderGrid();
+                return true;
+            case DragEvent.ACTION_DRAG_ENDED:
+                dragHandler.removeCallbacks(dragAutoScroll);
+                if (draggingId != null) {
+                    if (!event.getResult() && dragStartOrder != null) {
+                        tileOrder.clear();
+                        tileOrder.addAll(dragStartOrder);
+                        store.saveOrder(tileOrder);
+                    }
+                    draggingId = null;
+                    dragStartOrder = null;
+                    renderGrid();
+                }
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    private int tileIndexAt(float x, float y) {
+        int count = displayedButtons.size();
+        if (count <= 0 || grid.getChildCount() == 0) return -1;
+        int cols = grid.getColumnCount();
+        if (cols < 1) cols = 1;
+        View first = grid.getChildAt(0);
+        int childW = first.getWidth();
+        int childH = first.getHeight();
+        if (childW <= 0 || childH <= 0) return -1;
+        int gap = grid.getGapPx();
+        float gx = x - grid.getPaddingLeft();
+        float gy = y - grid.getPaddingTop();
+        int col = (int) Math.floor((gx + gap / 2f) / (childW + gap));
+        int row = (int) Math.floor((gy + gap / 2f) / (childH + gap));
+        if (row < 0) row = 0;
+        if (col < 0) col = 0;
+        if (col >= cols) col = cols - 1;
+        int idx = row * cols + col;
+        if (idx < 0) idx = 0;
+        if (idx >= count) idx = count - 1;
+        return idx;
+    }
+
+    private void moveDraggedTo(int target) {
+        if (draggingId == null || displayedButtons.isEmpty()) return;
+        int from = -1;
+        for (int i = 0; i < displayedButtons.size(); i++) {
+            if (draggingId.equals(displayedButtons.get(i).id)) {
+                from = i;
+                break;
+            }
+        }
+        if (from < 0) return;
+        if (target < 0) target = 0;
+        if (target >= displayedButtons.size()) target = displayedButtons.size() - 1;
+        if (target == from) return;
+        DeckButton moved = displayedButtons.remove(from);
+        displayedButtons.add(target, moved);
+        tileOrder.clear();
+        for (DeckButton b : displayedButtons) tileOrder.add(b.id);
+        renderGrid();
     }
 
     private void triggerAction(DeckButton b, TileView tile) {
@@ -377,6 +561,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
 
     @Override
     protected void onDestroy() {
+        if (dragHandler != null) dragHandler.removeCallbacksAndMessages(null);
         if (client != null) client.release();
         super.onDestroy();
     }
