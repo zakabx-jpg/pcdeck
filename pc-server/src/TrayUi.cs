@@ -222,6 +222,7 @@ namespace PcDeck
         private bool balloonSelfUpdate;
         private UpdateInfo pendingUpdate;
         private bool updating;
+        private bool updatePromptOpen;
         private ToolStripMenuItem askOnCloseItem;
 
         public TrayContext(ServerConfig cfg)
@@ -431,13 +432,12 @@ namespace PcDeck
                 pendingUpdate = info;
                 StopUpdateTimer();
                 bool self = SelfUpdater.CanSelfUpdate(info);
-                bool apk = self && info.ApkAsset != null && info.ApkAsset.Usable;
                 form.ShowUpdateBanner(info.Version, info.Url, self);
                 if (self)
                 {
                     form.AppendLog("Вышла новая версия " + info.Version + " — нажмите «Обновить» в окне программы или в трее");
                     ShowBalloon(info.Url, true, "Доступна новая версия PC Deck " + info.Version,
-                        apk ? "Нажмите, чтобы скачать обновление и новый PCDeck.apk." : "Нажмите, чтобы скачать и установить обновление.", ToolTipIcon.Info);
+                        "Нажмите, чтобы скачать и установить обновление.", ToolTipIcon.Info);
                 }
                 else
                 {
@@ -477,18 +477,47 @@ namespace PcDeck
 
         private void BeginSelfUpdate()
         {
-            if (exiting || updating) return;
+            if (exiting || updating || updatePromptOpen) return;
             UpdateInfo info = pendingUpdate;
             if (info == null || !SelfUpdater.CanSelfUpdate(info))
             {
                 OpenUrl(info != null && !string.IsNullOrEmpty(info.Url) ? info.Url : UpdateChecker.ReleasesPageUrl);
                 return;
             }
+            bool includeApk = false;
+            if (info.ApkAsset != null && info.ApkAsset.Usable)
+            {
+                updatePromptOpen = true;
+                try
+                {
+                    using (UpdateApkDialog dlg = new UpdateApkDialog(info.Version))
+                    {
+                        dlg.Icon = icon;
+                        if (form.Visible)
+                        {
+                            dlg.ShowDialog(form);
+                        }
+                        else
+                        {
+                            dlg.StartPosition = FormStartPosition.CenterScreen;
+                            dlg.ShowDialog();
+                        }
+                        if (dlg.DialogResult != DialogResult.OK) return;
+                        includeApk = dlg.IncludeApk;
+                    }
+                }
+                finally
+                {
+                    updatePromptOpen = false;
+                }
+            }
             updating = true;
             balloonSelfUpdate = false;
             StopUpdateTimer();
             form.SetUpdateBusy(true, "Скачивание обновления " + info.Version + "… 0%", 0);
-            form.AppendLog("Загрузка обновления " + info.Version + "…");
+            form.AppendLog(includeApk
+                ? "Загрузка обновления " + info.Version + " и " + SelfUpdater.ApkFileName + "…"
+                : "Загрузка обновления " + info.Version + "…");
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
                 string summary = "";
@@ -496,7 +525,7 @@ namespace PcDeck
                 bool ok;
                 try
                 {
-                    ok = SelfUpdater.DownloadAndApply(info, delegate(string text, int pct)
+                    ok = SelfUpdater.DownloadAndApply(info, includeApk, delegate(string text, int pct)
                     {
                         if (!form.IsDisposed) form.SetUpdateProgress(text, pct);
                     }, out summary, out error);

@@ -34,7 +34,7 @@ namespace PcDeck
 
     public static class UpdateChecker
     {
-        public const string CurrentVersion = "1.8";
+        public const string CurrentVersion = "1.9";
         public const string ReleasesApiUrl = "https://api.github.com/repos/zakabx-jpg/pcdeck/releases/latest";
         public const string ReleasesPageUrl = "https://github.com/zakabx-jpg/pcdeck/releases/latest";
 

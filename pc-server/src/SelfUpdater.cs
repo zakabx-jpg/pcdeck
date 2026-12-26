@@ -80,7 +80,7 @@ namespace PcDeck
             try { if (File.Exists(path)) File.Delete(path); } catch { }
         }
 
-        public static bool DownloadAndApply(UpdateInfo info, Action<string, int> progress, out string summary, out string error)
+        public static bool DownloadAndApply(UpdateInfo info, bool includeApk, Action<string, int> progress, out string summary, out string error)
         {
             summary = "";
             error = "";
@@ -111,7 +111,7 @@ namespace PcDeck
 
                 bool apkReady = false;
                 string apkWarning = "";
-                if (info.ApkAsset != null && info.ApkAsset.Usable)
+                if (includeApk && info.ApkAsset != null && info.ApkAsset.Usable)
                 {
                     string apkErr = DownloadAsset(info.ApkAsset, apkTmp, "Скачивание " + ApkFileName, progress);
                     if (apkErr == null) apkReady = true;
