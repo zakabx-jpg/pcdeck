@@ -17,6 +17,7 @@ namespace PcDeck
     {
         public event Action<string> LogMessage;
         public event Action<int> AuthCountChanged;
+        public ThemeSetHandler ThemeSetter;
 
         private readonly ServerConfig config;
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -425,6 +426,29 @@ namespace PcDeck
                     ok["programs"] = ProgramsHelper.ClientButtons(config.SnapshotPrograms());
                     ok["theme"] = Themes.CurrentId;
                     SendJson(stream, client, "200 OK", ok);
+                    return;
+                }
+
+                if (path == "/api/theme")
+                {
+                    TouchSession(clientId, device, remote);
+                    string wanted = GetStr(req, "theme").Trim().ToLowerInvariant();
+                    ThemePalette palette = Themes.Find(wanted);
+                    if (palette == null)
+                    {
+                        SendJson(stream, client, "200 OK", ErrorObj("Неизвестная тема"));
+                        return;
+                    }
+                    ThemeSetHandler setter = ThemeSetter;
+                    if (setter == null || !setter(palette.Id, device + " (веб)"))
+                    {
+                        SendJson(stream, client, "200 OK", ErrorObj("Не удалось сменить тему"));
+                        return;
+                    }
+                    Dictionary<string, object> okTheme = new Dictionary<string, object>();
+                    okTheme["ok"] = true;
+                    okTheme["theme"] = Themes.CurrentId;
+                    SendJson(stream, client, "200 OK", okTheme);
                     return;
                 }
 

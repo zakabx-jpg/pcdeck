@@ -428,12 +428,6 @@ public class DotGridDrawable extends Drawable implements Runnable {
         paint.setStrokeWidth(Math.max(1f, d * 0.5f));
         paint.setColor(Ui.alpha(Ui.ACCENT, 45));
         canvas.drawLine(0, yd, w, yd, paint);
-        float fl = (float) (Math.sin(t * 29f) * Math.sin(t * 11.3f));
-        if (fl > 0.86f) {
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Ui.alpha(Ui.BRIGHT, 10));
-            canvas.drawRect(0, 0, w, h, paint);
-        }
     }
 
     private void drawGrid(Canvas canvas, float t) {

@@ -67,6 +67,17 @@
             android:contentDescription="Режим редактирования" />
 
         <ImageButton
+            android:id="@+id/btnTheme"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_marginLeft="8dp"
+            android:src="@drawable/ic_theme"
+            android:scaleType="fitCenter"
+            android:padding="12dp"
+            android:tint="?attr/pcText"
+            android:contentDescription="Тема оформления" />
+
+        <ImageButton
             android:id="@+id/btnSettings"
             android:layout_width="42dp"
             android:layout_height="42dp"

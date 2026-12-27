@@ -72,6 +72,21 @@ namespace PcDeck
             List<string> ips = NetInfo.GetLocalIPv4();
             DeckServer server = new DeckServer(cfg);
             WebServer web = new WebServer(cfg);
+            server.ThemeSetter = delegate(string id, string source)
+            {
+                ThemePalette palette = Themes.Find(id);
+                if (palette == null) return false;
+                if (palette.Id != Themes.CurrentId)
+                {
+                    Themes.Apply(palette.Id);
+                    cfg.Theme = palette.Id;
+                    try { cfg.Save(); } catch { }
+                    try { System.Threading.ThreadPool.QueueUserWorkItem(delegate { server.BroadcastTheme(); }); } catch { }
+                }
+                try { Console.WriteLine(DateTime.Now.ToString("HH:mm:ss") + "  Тема изменена: " + palette.Name + " — " + source); } catch { }
+                return true;
+            };
+            web.ThemeSetter = server.ThemeSetter;
             ManualResetEvent exit = new ManualResetEvent(false);
             try
             {

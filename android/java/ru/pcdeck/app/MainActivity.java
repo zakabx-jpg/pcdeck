@@ -53,6 +53,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
     private ScrollView scrollView;
     private DeckGridView grid;
     private ConnectionDialog connectDialog;
+    private ThemeDialog themeDialog;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -95,6 +96,8 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         grid.setOnDragListener(gridDragListener);
         View btnSettings = findViewById(R.id.btnSettings);
         btnSettings.setBackground(Ui.iconButtonBg(this, false));
+        View btnTheme = findViewById(R.id.btnTheme);
+        btnTheme.setBackground(Ui.iconButtonBg(this, false));
 
         applyInsets();
 
@@ -108,6 +111,12 @@ public class MainActivity extends Activity implements DeckClient.Listener {
             @Override
             public void onClick(View v) {
                 openConnectDialog(null);
+            }
+        });
+        btnTheme.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openThemeDialog();
             }
         });
         offlineBanner.setOnClickListener(new View.OnClickListener() {
@@ -512,6 +521,34 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         connectDialog.show();
     }
 
+    private void openThemeDialog() {
+        if (themeDialog != null && themeDialog.isShowing()) themeDialog.dismiss();
+        themeDialog = new ThemeDialog(this, new ThemeDialog.Listener() {
+            @Override
+            public void onThemeSelected(String id) {
+                chooseTheme(id);
+            }
+        });
+        themeDialog.show();
+    }
+
+    private void chooseTheme(String id) {
+        final String theme = Ui.normalizeTheme(id);
+        if (theme.equals(Ui.themeId())) return;
+        store.saveTheme(theme);
+        Ui.applyTheme(theme);
+        if (client != null && client.getState() == DeckClient.State.CONNECTED) {
+            client.sendTheme(theme, new DeckClient.ActionCallback() {
+                @Override
+                public void onResult(boolean ok, String message, String error) {
+                    if (!isFinishing() && !isDestroyed()) recreate();
+                }
+            });
+        } else {
+            recreate();
+        }
+    }
+
     private void updateDisconnectedUi() {
         statusDot.setBackgroundResource(R.drawable.dot_offline);
         statusText.setTextColor(Ui.TEXT_SECONDARY);
@@ -614,6 +651,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
     @Override
     protected void onDestroy() {
         if (dragHandler != null) dragHandler.removeCallbacksAndMessages(null);
+        if (themeDialog != null && themeDialog.isShowing()) themeDialog.dismiss();
         if (client != null) client.release();
         super.onDestroy();
     }

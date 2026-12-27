@@ -771,6 +771,44 @@ body.dragging-tile .tile { cursor: grabbing; }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
 
+/* ---------- theme picker ---------- */
+.sheet-theme .sheet-body { padding-bottom: 22px; }
+.theme-list { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.theme-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: var(--field);
+  border: 1px solid var(--line2);
+  color: var(--text);
+  text-align: left;
+  transition: transform 0.08s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+.theme-row:active { transform: scale(0.98); }
+.theme-row.sel {
+  border-color: rgba(var(--accent-rgb), 0.62);
+  background:
+    linear-gradient(180deg, rgba(var(--accent-rgb), 0.11), rgba(var(--accent-rgb), 0.03)),
+    var(--field);
+  box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.14);
+}
+.theme-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  flex: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 0 12px currentColor;
+}
+.theme-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.theme-name { font-size: 15px; font-weight: 700; line-height: 1.2; color: var(--text); }
+.theme-hint { font-size: 11px; line-height: 1.35; color: var(--text2); }
+.theme-check { width: 18px; height: 18px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--accent); }
+.theme-check .ic { width: 15px; height: 15px; }
+
 /* ---------- theme shapes (form of every control) ---------- */
 
 /* Marathon: chamfered HUD panels */
@@ -809,7 +847,9 @@ body.dragging-tile .tile { cursor: grabbing; }
 :root[data-theme="marathon"] .banner-glyph,
 :root[data-theme="marathon"] .form-error,
 :root[data-theme="marathon"] .sheet,
+:root[data-theme="marathon"] .theme-row,
 :root[data-theme="marathon"] .swatch { border-radius: 0; }
+:root[data-theme="marathon"] .theme-row { clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
 :root[data-theme="marathon"] .btn { clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
 :root[data-theme="marathon"] .icon-btn { clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
 :root[data-theme="marathon"] .icon-btn-sm { clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
@@ -825,7 +865,10 @@ body.dragging-tile .tile { cursor: grabbing; }
 :root[data-theme="amber"] .icon-btn-sm,
 :root[data-theme="amber"] .mod-chip,
 :root[data-theme="amber"] .tile-badge,
-:root[data-theme="amber"] .banner-glyph { border-radius: 999px; }
+:root[data-theme="amber"] .banner-glyph,
+:root[data-theme="amber"] .theme-row { border-radius: 999px; }
+:root[data-theme="amber"] .theme-row { padding: 10px 16px; }
+:root[data-theme="amber"] .theme-swatch { border-radius: 50%; }
 :root[data-theme="amber"] .tile,
 :root[data-theme="amber"] .tile-add { border-radius: 26px; }
 :root[data-theme="amber"] .tile { padding: 14px 14px 12px; }
@@ -860,7 +903,10 @@ body.dragging-tile .tile { cursor: grabbing; }
 :root[data-theme="violet"] .icon-btn-sm,
 :root[data-theme="violet"] .mod-chip,
 :root[data-theme="violet"] .tile-badge,
-:root[data-theme="violet"] .banner-glyph { border-radius: 999px; }
+:root[data-theme="violet"] .banner-glyph,
+:root[data-theme="violet"] .theme-row { border-radius: 999px; }
+:root[data-theme="violet"] .theme-row { padding: 10px 16px; }
+:root[data-theme="violet"] .theme-swatch { border-radius: 50%; }
 :root[data-theme="violet"] .tile,
 :root[data-theme="violet"] .tile-add {
   border-radius: 22px;
@@ -933,8 +979,10 @@ body.dragging-tile .tile { cursor: grabbing; }
 :root[data-theme="crimson"] .banner-glyph,
 :root[data-theme="crimson"] .form-error,
 :root[data-theme="crimson"] .sheet,
+:root[data-theme="crimson"] .theme-row,
 :root[data-theme="crimson"] .swatch,
 :root[data-theme="crimson"] .sheet-handle { border-radius: 0; }
+:root[data-theme="crimson"] .theme-row { clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px); }
 :root[data-theme="crimson"] .btn { clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px); }
 :root[data-theme="crimson"] .icon-btn { clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px); }
 :root[data-theme="crimson"] .icon-btn-sm { clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); }

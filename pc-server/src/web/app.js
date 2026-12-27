@@ -245,6 +245,7 @@
   const btnEdit = $('btnEdit');
   const icoEdit = $('icoEdit');
   const icoCheck = $('icoCheck');
+  const btnTheme = $('btnTheme');
   const btnSettings = $('btnSettings');
   const offlineBanner = $('offlineBanner');
   const offlineBannerText = $('offlineBannerText');
@@ -267,6 +268,10 @@
   const btnPowerClose = $('btnPowerClose');
   const btnPowerCancel = $('btnPowerCancel');
   const btnPowerConfirm = $('btnPowerConfirm');
+
+  const themeOverlay = $('themeOverlay');
+  const btnThemeClose = $('btnThemeClose');
+  const themeList = $('themeList');
 
   const editorOverlay = $('editorOverlay');
   const editorTitle = $('editorTitle');
@@ -1297,6 +1302,8 @@
 
   // ---------- events ----------
   function bindEvents() {
+    btnTheme.addEventListener('click', function () { openThemeSheet(); });
+    btnThemeClose.addEventListener('click', function () { closeSheet(themeOverlay); });
     btnEdit.addEventListener('click', function () { toggleEditMode(!editMode); });
     btnSettings.addEventListener('click', function () { openConnectSheet(''); });
     offlineBanner.addEventListener('click', function () { openConnectSheet(''); });
@@ -1346,8 +1353,12 @@
     powerOverlay.addEventListener('click', function (ev) {
       if (ev.target === powerOverlay) closePowerConfirm();
     });
+    themeOverlay.addEventListener('click', function (ev) {
+      if (ev.target === themeOverlay) closeSheet(themeOverlay);
+    });
     document.addEventListener('keydown', function (ev) {
       if (ev.key === 'Escape' && !powerOverlay.hidden) closePowerConfirm();
+      if (ev.key === 'Escape' && !themeOverlay.hidden) closeSheet(themeOverlay);
     });
 
     document.addEventListener('visibilitychange', function () {
@@ -1355,7 +1366,14 @@
     });
   }
 
-  // ---------- theme (synced from PC server) ----------
+  // ---------- theme (synced with PC server) ----------
+  const THEMES = [
+    { id: 'cyan', name: 'Кибер', accent: '#6AD3FF', hint: 'Точки · моноширинный · округлые формы' },
+    { id: 'marathon', name: 'Marathon', accent: '#C2FE0B', hint: 'Сканирование · узкий шрифт · срезы' },
+    { id: 'amber', name: 'Янтарь', accent: '#FFB454', hint: 'CRT · шрифт с засечками · капсулы' },
+    { id: 'violet', name: 'Неон', accent: '#C08BFF', hint: 'Ретро-сетка · тонкий шрифт · трубки' },
+    { id: 'crimson', name: 'Рубин', accent: '#FF5C7E', hint: 'Угли · тяжёлый шрифт · гранёные углы' }
+  ];
   const THEME_BACKDROP = { cyan: 'dots', marathon: 'scan', amber: 'crt', violet: 'grid', crimson: 'embers' };
   let currentTheme = '';
   let backdropMode = 'dots';
@@ -1378,6 +1396,72 @@
     } catch (e) {}
     refreshDotColors();
     if (backdropRedraw) { try { backdropRedraw(); } catch (e) {} }
+  }
+
+  function renderThemeList() {
+    if (!themeList) return;
+    themeList.textContent = '';
+    THEMES.forEach(function (t) {
+      const sel = t.id === currentTheme;
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'theme-row' + (sel ? ' sel' : '');
+      row.setAttribute('data-theme-option', t.id);
+      row.setAttribute('aria-pressed', sel ? 'true' : 'false');
+      const sw = document.createElement('span');
+      sw.className = 'theme-swatch';
+      sw.style.background = t.accent;
+      sw.style.color = t.accent;
+      const txt = document.createElement('span');
+      txt.className = 'theme-text';
+      const nm = document.createElement('span');
+      nm.className = 'theme-name';
+      nm.textContent = t.name;
+      const hint = document.createElement('span');
+      hint.className = 'theme-hint';
+      hint.textContent = t.hint;
+      txt.appendChild(nm);
+      txt.appendChild(hint);
+      const chk = document.createElement('span');
+      chk.className = 'theme-check';
+      if (sel) {
+        const svg = makePixelIcon('✓');
+        svg.setAttribute('class', 'ic ic-sm');
+        chk.appendChild(svg);
+      }
+      row.appendChild(sw);
+      row.appendChild(txt);
+      row.appendChild(chk);
+      row.addEventListener('click', function () { chooseTheme(t.id); });
+      themeList.appendChild(row);
+    });
+  }
+
+  function openThemeSheet() {
+    renderThemeList();
+    openSheet(themeOverlay);
+  }
+
+  async function chooseTheme(id) {
+    let t = null;
+    for (let i = 0; i < THEMES.length; i++) {
+      if (THEMES[i].id === id) { t = THEMES[i]; break; }
+    }
+    if (!t) return;
+    const changed = t.id !== currentTheme;
+    applyTheme(t.id);
+    closeSheet(themeOverlay);
+    if (changed) toast('Тема · ' + t.name);
+    if (!token) return;
+    try {
+      const r = await api('/api/theme', { token: token, clientId: clientId, device: device, theme: t.id }, 6000);
+      if (r && r.ok && r.theme) {
+        applyTheme(r.theme);
+      } else if (r && !r.ok && r.error) {
+        toast(r.error);
+      }
+    } catch (e) {
+    }
   }
 
   // ---------- animated backdrop (same algorithms as the PC window) ----------
@@ -1618,11 +1702,6 @@
       }
       ctx.fillStyle = rgba(acc, 45 / 255);
       ctx.fillRect(0, Math.round(yd), w, 1);
-      const fl = Math.sin(t * 29) * Math.sin(t * 11.3);
-      if (fl > 0.86) {
-        ctx.fillStyle = rgba(BACKDROP_COLORS.bright, 10 / 255);
-        ctx.fillRect(0, 0, w, h);
-      }
     }
 
     function drawGrid(t) {

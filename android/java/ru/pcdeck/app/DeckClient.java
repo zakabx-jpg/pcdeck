@@ -226,6 +226,50 @@ public class DeckClient {
         }
     }
 
+    public void sendTheme(final String theme, final ActionCallback cb) {
+        if (theme == null || theme.isEmpty()) {
+            if (cb != null) cb.onResult(true, null, null);
+            return;
+        }
+        final Conn c = conn;
+        if (state != State.CONNECTED || c == null) {
+            if (cb != null) cb.onResult(false, null, "Нет связи с ПК");
+            return;
+        }
+        final JSONObject msg = new JSONObject();
+        try {
+            msg.put("type", "theme");
+            msg.put("theme", theme);
+        } catch (Exception e) {
+            if (cb != null) cb.onResult(false, null, "Ошибка формирования команды");
+            return;
+        }
+        try {
+            exec.execute(new Runnable() {
+                @Override
+                public void run() {
+                    boolean sent = false;
+                    try {
+                        byte[] data = (msg.toString() + "\n").getBytes(StandardCharsets.UTF_8);
+                        c.out.write(data);
+                        c.out.flush();
+                        sent = true;
+                    } catch (Exception ignored) {
+                    }
+                    final boolean ok = sent;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (cb != null) cb.onResult(ok, null, ok ? null : "Не удалось отправить команду");
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            if (cb != null) cb.onResult(false, null, "Не удалось отправить команду");
+        }
+    }
+
     private void notifyListener(State s, String d) {
         if (listener != null) listener.onStateChanged(s, d);
     }

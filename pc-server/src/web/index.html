@@ -40,6 +40,9 @@
       </div>
     </div>
     <div class="header-actions">
+      <button id="btnTheme" class="icon-btn" type="button" aria-label="Тема оформления" title="Тема оформления">
+        <svg class="ic" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M3,0h1v1h-1zM3,1h1v1h-1zM2,2h1v1h-1zM3,2h1v1h-1zM4,2h1v1h-1zM2,3h1v1h-1zM3,3h1v1h-1zM4,3h1v1h-1zM1,4h1v1h-1zM2,4h1v1h-1zM3,4h1v1h-1zM4,4h1v1h-1zM5,4h1v1h-1zM1,5h1v1h-1zM2,5h1v1h-1zM3,5h1v1h-1zM4,5h1v1h-1zM5,5h1v1h-1zM2,6h1v1h-1zM3,6h1v1h-1zM4,6h1v1h-1z"/></svg>
+      </button>
       <button id="btnEdit" class="icon-btn" type="button" aria-label="Режим редактирования" title="Режим редактирования">
         <svg id="icoEdit" class="ic" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M5,0h1v1h-1zM6,0h1v1h-1zM4,1h1v1h-1zM5,1h1v1h-1zM6,1h1v1h-1zM3,2h1v1h-1zM4,2h1v1h-1zM5,2h1v1h-1zM2,3h1v1h-1zM3,3h1v1h-1zM4,3h1v1h-1zM1,4h1v1h-1zM2,4h1v1h-1zM3,4h1v1h-1zM0,5h1v1h-1zM1,5h1v1h-1zM2,5h1v1h-1zM0,6h1v1h-1zM1,6h1v1h-1z"/></svg>
         <svg id="icoCheck" class="ic ic-hidden" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M6,1h1v1h-1zM5,2h1v1h-1zM6,2h1v1h-1zM0,3h1v1h-1zM1,3h1v1h-1zM5,3h1v1h-1zM6,3h1v1h-1zM1,4h1v1h-1zM2,4h1v1h-1zM4,4h1v1h-1zM5,4h1v1h-1zM2,5h1v1h-1zM3,5h1v1h-1zM4,5h1v1h-1zM3,6h1v1h-1z"/></svg>
@@ -176,6 +179,25 @@
       <button id="btnPowerCancel" class="btn btn-ghost" type="button">ОТМЕНА</button>
       <div class="spacer"></div>
       <button id="btnPowerConfirm" class="btn btn-danger-solid" type="button">ВЫКЛЮЧИТЬ</button>
+    </div>
+  </div>
+</div>
+
+<div id="themeOverlay" class="overlay" hidden>
+  <div id="themeSheet" class="sheet sheet-theme" role="dialog" aria-modal="true" aria-labelledby="themeTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div class="sheet-heading">
+        <div class="sheet-kicker">PC DECK · ОФОРМЛЕНИЕ</div>
+        <h2 id="themeTitle" class="sheet-title">Тема оформления</h2>
+      </div>
+      <button id="btnThemeClose" class="icon-btn icon-btn-sm" type="button" aria-label="Закрыть">
+        <svg class="ic ic-sm" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M0,0h1v1h-1zM1,0h1v1h-1zM5,0h1v1h-1zM6,0h1v1h-1zM0,1h1v1h-1zM1,1h1v1h-1zM2,1h1v1h-1zM4,1h1v1h-1zM5,1h1v1h-1zM6,1h1v1h-1zM1,2h1v1h-1zM2,2h1v1h-1zM4,2h1v1h-1zM5,2h1v1h-1zM3,3h1v1h-1zM1,4h1v1h-1zM2,4h1v1h-1zM4,4h1v1h-1zM5,4h1v1h-1zM0,5h1v1h-1zM1,5h1v1h-1zM2,5h1v1h-1zM4,5h1v1h-1zM5,5h1v1h-1zM6,5h1v1h-1zM0,6h1v1h-1zM1,6h1v1h-1zM5,6h1v1h-1zM6,6h1v1h-1z"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div id="themeList" class="theme-list"></div>
+      <p class="sheet-note">Тема меняет форму кнопок, анимированный фон и шрифт. Выбор синхронизируется с ПК и другими устройствами.</p>
     </div>
   </div>
 </div>

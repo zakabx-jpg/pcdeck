@@ -18,6 +18,15 @@ public final class Ui {
 
     public static final String THEME_DEFAULT = "cyan";
     public static final String[] THEMES = new String[] { "cyan", "marathon", "amber", "violet", "crimson" };
+    public static final String[] THEME_NAMES = new String[] { "Кибер", "Marathon", "Янтарь", "Неон", "Рубин" };
+    public static final String[] THEME_HINTS = new String[] {
+            "Точки · моноширинный · округлые формы",
+            "Сканирование · узкий шрифт · срезы",
+            "CRT · шрифт с засечками · капсулы",
+            "Ретро-сетка · тонкий шрифт · трубки",
+            "Угли · тяжёлый шрифт · гранёные углы"
+    };
+    public static final int[] THEME_ACCENTS = new int[] { 0xFF6AD3FF, 0xFFC2FE0B, 0xFFFFB454, 0xFFC08BFF, 0xFFFF5C7E };
 
     public static final int SHAPE_ROUND = 0;
     public static final int SHAPE_CHAMFER = 1;
@@ -88,6 +97,15 @@ public final class Ui {
 
     public static String themeId() {
         return themeId;
+    }
+
+    public static String themeFontFamily(String id) {
+        String t = normalizeTheme(id);
+        if ("marathon".equals(t)) return "sans-serif-condensed";
+        if ("amber".equals(t)) return "serif";
+        if ("violet".equals(t)) return "sans-serif-light";
+        if ("crimson".equals(t)) return "sans-serif-black";
+        return "monospace";
     }
 
     public static void setDensity(Context c) {
@@ -214,24 +232,20 @@ public final class Ui {
         if ("marathon".equals(t)) {
             SHAPE = SHAPE_CHAMFER;
             BACKDROP = "scan";
-            FONT_FAMILY = "sans-serif-condensed";
         } else if ("amber".equals(t)) {
             SHAPE = SHAPE_PILL;
             BACKDROP = "crt";
-            FONT_FAMILY = "serif";
         } else if ("violet".equals(t)) {
             SHAPE = SHAPE_TUBE;
             BACKDROP = "grid";
-            FONT_FAMILY = "sans-serif-light";
         } else if ("crimson".equals(t)) {
             SHAPE = SHAPE_OCT;
             BACKDROP = "embers";
-            FONT_FAMILY = "sans-serif-black";
         } else {
             SHAPE = SHAPE_ROUND;
             BACKDROP = "dots";
-            FONT_FAMILY = "monospace";
         }
+        FONT_FAMILY = themeFontFamily(t);
     }
 
     public static int alpha(int color, int a) {

@@ -9,10 +9,13 @@ using System.Web.Script.Serialization;
 
 namespace PcDeck
 {
+    public delegate bool ThemeSetHandler(string id, string source);
+
     public class DeckServer : IDisposable
     {
         public event Action<string> LogMessage;
         public event Action<int> AuthCountChanged;
+        public ThemeSetHandler ThemeSetter;
 
         private readonly ServerConfig config;
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -406,6 +409,23 @@ namespace PcDeck
                     Log("• " + action + " — " + s.Device + ": " + ex.Message);
                 }
                 Send(s, res);
+                return;
+            }
+            if (type == "theme")
+            {
+                string wanted = GetStr(m, "theme").Trim().ToLowerInvariant();
+                ThemePalette palette = Themes.Find(wanted);
+                if (palette == null)
+                {
+                    SendError(s, "Неизвестная тема: " + wanted);
+                    return;
+                }
+                ThemeSetHandler setter = ThemeSetter;
+                if (setter == null || !setter(palette.Id, s.Device))
+                {
+                    SendError(s, "Не удалось сменить тему");
+                    return;
+                }
                 return;
             }
             if (type == "hello") return;

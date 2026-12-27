@@ -453,6 +453,8 @@ namespace PcDeck
             form.FormClosing += OnFormClosing;
             form.UpdateRequested += delegate { BeginSelfUpdate(); };
             form.ThemeSelected += delegate(string id) { SelectTheme(id); };
+            server.ThemeSetter = ApplyThemeRequest;
+            web.ThemeSetter = ApplyThemeRequest;
 
             try
             {
@@ -665,9 +667,31 @@ namespace PcDeck
 
         private void SelectTheme(string id)
         {
-            if (exiting) return;
+            ApplyThemeRequest(id, null);
+        }
+
+        private bool ApplyThemeRequest(string id, string source)
+        {
+            if (exiting || form.IsDisposed || !form.IsHandleCreated) return false;
+            try
+            {
+                if (form.InvokeRequired)
+                {
+                    return (bool)form.Invoke(new Func<string, string, bool>(ApplyThemeRequest), id, source);
+                }
+                return SelectThemeCore(id, source);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private bool SelectThemeCore(string id, string source)
+        {
+            if (exiting) return false;
             ThemePalette palette = Themes.Normalize(id);
-            if (palette.Id == Themes.CurrentId) return;
+            if (palette.Id == Themes.CurrentId) return true;
             Themes.Apply(palette.Id);
             config.Theme = palette.Id;
             try { config.Save(); } catch { }
@@ -687,8 +711,9 @@ namespace PcDeck
             {
             }
             form.RefreshThemeUi();
-            form.AppendLog("Тема изменена: " + palette.Name);
+            form.AppendLog(source == null ? "Тема изменена: " + palette.Name : "Тема изменена: " + palette.Name + " — " + source);
             System.Threading.ThreadPool.QueueUserWorkItem(delegate { server.BroadcastTheme(); });
+            return true;
         }
 
         private void StartUpdateChecks()
@@ -1694,12 +1719,6 @@ namespace PcDeck
             }
             using (Pen cl = new Pen(Theme.Alpha(Theme.Accent, 45), 1f))
                 g.DrawLine(cl, 0, yd, w, yd);
-            float fl = (float)(Math.Sin(t * 29f) * Math.Sin(t * 11.3f));
-            if (fl > 0.86f)
-            {
-                using (SolidBrush fb = new SolidBrush(Theme.Alpha(Theme.Bright, 10)))
-                    g.FillRectangle(fb, 0, 0, w, h);
-            }
         }
 
         private static void DrawGridBackdropDynamic(Graphics g, int w, int h, float t)
