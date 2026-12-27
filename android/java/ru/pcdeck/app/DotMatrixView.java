@@ -37,7 +37,7 @@ public class DotMatrixView extends View {
         density = c.getResources().getDisplayMetrics().density;
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeWidth(Math.max(1f, density));
-        stroke.setColor(0x13FFFFFF);
+        stroke.setColor(Ui.STROKE);
     }
 
     public void setCode(String value) {
@@ -62,26 +62,26 @@ public class DotMatrixView extends View {
         if (w <= 0 || h <= 0) return;
         Context c = getContext();
         float radius = Ui.dp(c, 16);
-        fill.setStyle(Paint.Style.FILL);
-        fill.setColor(0xFF06090D);
-        canvas.drawRoundRect(0, 0, w, h, radius, radius, fill);
-
         clip.reset();
-        clip.addRoundRect(0, 0, w, h, radius, radius, Path.Direction.CW);
+        DeckBg.pathFor(clip, 0, 0, w, h, radius, false);
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor(Ui.LOG_BG);
+        canvas.drawPath(clip, fill);
+
         canvas.save();
         canvas.clipPath(clip);
-        float gap = Math.max(1f, Ui.dp(c, 10));
-        dotPaint.setColor(0x0AFFFFFF);
-        float tr = Math.max(1f, density * 0.5f);
-        for (float y = gap / 2f; y < h; y += gap) {
-            for (float x = gap / 2f; x < w; x += gap) {
-                canvas.drawCircle(x, y, tr, dotPaint);
-            }
-        }
+        DeckBg.pattern(canvas, dotPaint, w, h);
         canvas.restore();
 
         float inset = stroke.getStrokeWidth() / 2f;
-        canvas.drawRoundRect(inset, inset, w - inset, h - inset, radius - inset, radius - inset, stroke);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setColor(Ui.STROKE);
+        clip.reset();
+        DeckBg.pathFor(clip, inset, inset, w - inset * 2f, h - inset * 2f, radius, false);
+        canvas.drawPath(clip, stroke);
+        DeckBg.decorate(canvas, stroke, inset, inset, w - inset * 2f, h - inset * 2f, radius, false,
+                Ui.alpha(Ui.ACCENT, 200), Ui.alpha(Ui.ACCENT, 70));
+        dotPaint.setStyle(Paint.Style.FILL);
 
         float padH = Ui.dp(c, 14);
         float slotGap = Ui.dp(c, 8);
@@ -104,9 +104,9 @@ public class DotMatrixView extends View {
                     float cy = y0 + (r + 0.5f) * cell;
                     boolean live = pat != null && pat[r].charAt(col) == '1';
                     if (live) {
-                        dotPaint.setColor(0x266AD3FF);
+                        dotPaint.setColor(Ui.alpha(Ui.ACCENT, 0x26));
                         canvas.drawCircle(cx, cy, cell * 0.62f, dotPaint);
-                        dotPaint.setColor(0xFFF6FAFF);
+                        dotPaint.setColor(Ui.BRIGHT);
                         canvas.drawCircle(cx, cy, cell * 0.37f, dotPaint);
                     } else if (pat != null) {
                         dotPaint.setColor(0x1CFFFFFF);

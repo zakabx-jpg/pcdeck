@@ -141,6 +141,7 @@
   const STORE_BUTTONS = 'pcdeck.web.buttons';
   const STORE_CLIENT = 'pcdeck.web.clientId';
   const STORE_ORDER = 'pcdeck.web.order';
+  const STORE_THEME = 'pcdeck.web.theme';
 
   // ---------- tiny helpers ----------
   const $ = function (id) { return document.getElementById(id); };
@@ -213,7 +214,7 @@
           dot.setAttribute('cx', String(c + 0.5));
           dot.setAttribute('cy', String(r + 0.5));
           dot.setAttribute('r', live ? '0.37' : (pat ? '0.12' : '0.17'));
-          dot.setAttribute('fill', live ? '#F6FAFF' : (pat ? 'rgba(255,255,255,0.11)' : 'rgba(255,255,255,0.14)'));
+          dot.style.fill = live ? 'var(--bright)' : (pat ? 'rgba(255,255,255,0.11)' : 'rgba(255,255,255,0.14)');
           svg.appendChild(dot);
         }
       }
@@ -365,6 +366,7 @@
       const r = await api('/api/ping', { token: token, clientId: clientId, device: device }, 5000);
       if (r && r.ok) {
         if (r.pc) pcName = r.pc;
+        if (r.theme) applyTheme(r.theme);
         applyServerButtons(r.programs);
         setState('online', pcName);
       } else if (r && r.error && r.error.indexOf('много попыток') >= 0) {
@@ -432,6 +434,7 @@
         token = code;
         LS.set(STORE_TOKEN, token);
         if (r.pc) { pcName = r.pc; LS.set(STORE_PC, pcName); }
+        if (r.theme) applyTheme(r.theme);
         applyServerButtons(r.programs);
         closeSheet(connectOverlay);
         setState('online', pcName);
@@ -464,6 +467,7 @@
         token = code;
         LS.set(STORE_TOKEN, token);
         if (r.pc) { pcName = r.pc; LS.set(STORE_PC, pcName); }
+        if (r.theme) applyTheme(r.theme);
         applyServerButtons(r.programs);
         setState('online', pcName);
         toast('Подключено · ' + (pcName || 'ПК'));
@@ -1351,19 +1355,75 @@
     });
   }
 
-  // ---------- animated dot backdrop (same algorithm as the PC window) ----------
+  // ---------- theme (synced from PC server) ----------
+  const THEME_BACKDROP = { cyan: 'dots', marathon: 'scan', amber: 'crt', violet: 'grid', crimson: 'embers' };
+  let currentTheme = '';
+  let backdropMode = 'dots';
+  let backdropRedraw = null;
+  function applyTheme(name) {
+    let t = String(name || '').trim().toLowerCase();
+    if (!/^[a-z]+$/.test(t)) t = 'cyan';
+    if (t === currentTheme) return;
+    currentTheme = t;
+    backdropMode = THEME_BACKDROP[t] || 'dots';
+    try {
+      if (t === 'cyan') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+    LS.set(STORE_THEME, t);
+    try {
+      const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#05070A';
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', bg);
+    } catch (e) {}
+    refreshDotColors();
+    if (backdropRedraw) { try { backdropRedraw(); } catch (e) {} }
+  }
+
+  // ---------- animated backdrop (same algorithms as the PC window) ----------
   const DOT_LEVELS = 40;
-  const DOT_COLORS = (function () {
+  let DOT_COLORS = [];
+  let DOT_HALO_COLOR = 'rgba(246,250,255,' + (38 / 255).toFixed(3) + ')';
+  let BACKDROP_COLORS = { accent: [106, 211, 255], bright: [246, 250, 255], glow: [64, 160, 255] };
+
+  function rgba(rgb, a) {
+    if (a < 0) a = 0; else if (a > 1) a = 1;
+    return 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + a.toFixed(3) + ')';
+  }
+
+  function cssRgbTriplet(name) {
+    try {
+      const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      const m = v.match(/^#([0-9a-f]{6})$/i);
+      if (m) {
+        const n = parseInt(m[1], 16);
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      }
+      const m2 = v.match(/^(\d+)\s*,\s*(\d+)\s*,\s*(\d+)$/);
+      if (m2) return [Number(m2[1]), Number(m2[2]), Number(m2[3])];
+    } catch (e) {}
+    return null;
+  }
+
+  function refreshDotColors() {
+    const acc = cssRgbTriplet('--accent') || [106, 211, 255];
+    const bright = cssRgbTriplet('--bright') || [246, 250, 255];
+    const baseR = Math.round(acc[0] + (255 - acc[0]) * 0.3);
+    const baseG = Math.round(acc[1] + (255 - acc[1]) * 0.3);
+    const baseB = Math.round(acc[2] + (255 - acc[2]) * 0.3);
     const arr = [];
     for (let i = 0; i < DOT_LEVELS; i++) {
       const v = i / (DOT_LEVELS - 1);
       const mix = v * v;
       const a = Math.round(13 + 122 * Math.pow(v, 0.85)) / 255;
-      arr.push('rgba(' + Math.round(255 - 115 * mix) + ',' + Math.round(255 - 35 * mix) + ',255,' + a.toFixed(3) + ')');
+      arr.push('rgba(' + Math.round(255 - (255 - baseR) * mix) + ',' + Math.round(255 - (255 - baseG) * mix) + ',' + Math.round(255 - (255 - baseB) * mix) + ',' + a.toFixed(3) + ')');
     }
-    return arr;
-  })();
-  const DOT_HALO_COLOR = 'rgba(252,254,255,' + (38 / 255).toFixed(3) + ')';
+    DOT_COLORS = arr;
+    DOT_HALO_COLOR = 'rgba(' + bright[0] + ',' + bright[1] + ',' + bright[2] + ',' + (38 / 255).toFixed(3) + ')';
+    const glow = cssRgbTriplet('--glow-rgb') || [64, 160, 255];
+    BACKDROP_COLORS = { accent: acc, bright: bright, glow: glow };
+  }
+  refreshDotColors();
 
   function dotPhase(gx, gy) {
     let h = (Math.imul(gx, 374761393) + Math.imul(gy, 668265263)) | 0;
@@ -1372,7 +1432,14 @@
     return (h & 1023) * (Math.PI * 2 / 1024);
   }
 
-  function initDotField() {
+  function hash01(n) {
+    let h = Math.imul(n | 0, 374761393);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    h ^= h >>> 16;
+    return (h & 0xFFFF) / 65535;
+  }
+
+  function initBackdrop() {
     const canvas = document.getElementById('dotField');
     if (!canvas || !canvas.getContext) return;
     const ctx = canvas.getContext('2d');
@@ -1380,6 +1447,7 @@
     let xs = [], ys = [], phases = null, levels = null, haloX = null, haloY = null, haloN = 0;
     const buckets = [];
     for (let i = 0; i < DOT_LEVELS; i++) buckets.push([]);
+    let stars = [], twinkles = [], embers = [], scanBlocks = [];
 
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -1401,11 +1469,29 @@
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) phases[r * cols + c] = dotPhase(c, r);
       }
+      stars = [];
+      twinkles = [];
+      for (let i = 0; i < 90; i++) {
+        stars.push({ x: hash01(i * 7 + 1) * w, y: hash01(i * 7 + 2) * h * 0.376, r: 0.5 + hash01(i * 7 + 3) * 0.9, a: 0.11 + hash01(i * 7 + 4) * 0.22 });
+      }
+      for (let i = 0; i < 16; i++) {
+        twinkles.push({ x: hash01(i * 11 + 3) * w, y: hash01(i * 11 + 7) * h * 0.36, r: 0.8 + hash01(i * 11 + 1) * 1.0, ph: hash01(i * 11 + 5) * Math.PI * 2, sp: 1.2 + hash01(i * 11 + 9) * 2.2 });
+      }
+      embers = [];
+      for (let i = 0; i < 56; i++) {
+        embers.push({ h1: hash01(i * 5 + 1), h2: hash01(i * 5 + 2), h3: hash01(i * 5 + 3), h4: hash01(i * 5 + 4) });
+      }
+      scanBlocks = [];
+      const scols = Math.floor(w / 24), srows = Math.floor(h / 24) + 1;
+      for (let gy = 0; gy < srows; gy++) {
+        for (let gx = 0; gx < scols; gx++) {
+          const r = hash01(gx * 131 + gy * 977 + 17);
+          if (r < 0.045) scanBlocks.push({ x: gx * 24 + 9, y: gy * 24 + 9, sp: 1.4 + r * 40, ph: r * 91 });
+        }
+      }
     }
 
-    function draw(t) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
+    function drawDots(t) {
       if (!total) return;
       const p1 = t * 1.15, p2 = t * 0.85, p3 = t * 2.1, p4 = t * 0.5;
       haloN = 0;
@@ -1452,10 +1538,208 @@
       }
     }
 
+    function drawScan(t) {
+      const acc = BACKDROP_COLORS.accent;
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+      ctx.beginPath();
+      for (let x = 0.5; x < w; x += 24) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+      for (let y = 0.5; y < h; y += 24) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+      ctx.stroke();
+      ctx.strokeStyle = rgba(acc, 58 / 255);
+      ctx.beginPath();
+      for (let y = 96; y < h; y += 96) {
+        for (let x = 96; x < w; x += 96) {
+          ctx.moveTo(x - 5, y + 0.5); ctx.lineTo(x + 5, y + 0.5);
+          ctx.moveTo(x + 0.5, y - 5); ctx.lineTo(x + 0.5, y + 5);
+        }
+      }
+      ctx.stroke();
+      const period = 3.4;
+      let phase = (t / period) % 1;
+      if (phase < 0) phase += 1;
+      const yb = phase * (h + 180) - 90;
+      const trailH = 96;
+      if (yb > -trailH && yb - trailH < h) {
+        const g = ctx.createLinearGradient(0, yb - trailH, 0, yb);
+        g.addColorStop(0, rgba(acc, 0));
+        g.addColorStop(1, rgba(acc, 30 / 255));
+        ctx.fillStyle = g;
+        ctx.fillRect(0, yb - trailH, w, trailH);
+      }
+      ctx.fillStyle = rgba(acc, 150 / 255);
+      ctx.fillRect(0, Math.round(yb), w, 3);
+      ctx.fillStyle = rgba(acc, 60 / 255);
+      ctx.fillRect(0, Math.round(yb) - 14, w, 1);
+      for (let i = 0; i < scanBlocks.length; i++) {
+        const b = scanBlocks[i];
+        const blink = Math.sin(t * b.sp + b.ph);
+        if (blink <= 0.35) continue;
+        ctx.fillStyle = rgba(acc, Math.min(255, 40 + 110 * blink) / 255);
+        ctx.fillRect(b.x, b.y, 6, 6);
+      }
+    }
+
+    function drawCrt(t) {
+      const acc = BACKDROP_COLORS.accent, glow = BACKDROP_COLORS.glow;
+      let g = ctx.createRadialGradient(w * 0.5, h * 0.5, 0, w * 0.5, h * 0.5, Math.max(w, h) * 0.62);
+      g.addColorStop(0, rgba(glow, 26 / 255));
+      g.addColorStop(1, rgba(glow, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(0,0,0,0.27)';
+      for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+      const ev = Math.min(140, Math.max(40, h / 5));
+      const eh = Math.min(120, Math.max(36, w / 4));
+      g = ctx.createLinearGradient(0, 0, 0, ev);
+      g.addColorStop(0, 'rgba(0,0,0,0.43)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, ev);
+      g = ctx.createLinearGradient(0, h - ev, 0, h);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.43)');
+      ctx.fillStyle = g; ctx.fillRect(0, h - ev, w, ev);
+      g = ctx.createLinearGradient(0, 0, eh, 0);
+      g.addColorStop(0, 'rgba(0,0,0,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, eh, h);
+      g = ctx.createLinearGradient(w - eh, 0, w, 0);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.35)');
+      ctx.fillStyle = g; ctx.fillRect(w - eh, 0, eh, h);
+      const period = 6.8;
+      let phase = (t / period) % 1;
+      if (phase < 0) phase += 1;
+      const yd = phase * (h + 260) - 130;
+      const bandH = 140;
+      if (yd + bandH / 2 > 0 && yd - bandH / 2 < h) {
+        g = ctx.createLinearGradient(0, yd - bandH / 2, 0, yd + bandH / 2);
+        g.addColorStop(0, rgba(acc, 0));
+        g.addColorStop(0.5, rgba(acc, 22 / 255));
+        g.addColorStop(1, rgba(acc, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(0, yd - bandH / 2, w, bandH);
+      }
+      ctx.fillStyle = rgba(acc, 45 / 255);
+      ctx.fillRect(0, Math.round(yd), w, 1);
+      const fl = Math.sin(t * 29) * Math.sin(t * 11.3);
+      if (fl > 0.86) {
+        ctx.fillStyle = rgba(BACKDROP_COLORS.bright, 10 / 255);
+        ctx.fillRect(0, 0, w, h);
+      }
+    }
+
+    function drawGrid(t) {
+      const acc = BACKDROP_COLORS.accent, glow = BACKDROP_COLORS.glow;
+      const hy = h * 0.40, depth = h - hy, cx = w * 0.5;
+      ctx.save();
+      ctx.translate(cx, hy);
+      ctx.scale(1, 0.42);
+      ctx.translate(-cx, -hy);
+      let g = ctx.createRadialGradient(cx, hy, 0, cx, hy, Math.max(w * 0.75, 200));
+      g.addColorStop(0, rgba(glow, 60 / 255));
+      g.addColorStop(1, rgba(glow, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, hy - w, w, w * 2);
+      ctx.restore();
+      g = ctx.createLinearGradient(0, hy, 0, h);
+      g.addColorStop(0, rgba(acc, 18 / 255));
+      g.addColorStop(1, rgba(acc, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, hy, w, depth);
+      for (let i = 0; i < stars.length; i++) {
+        const s = stars[i];
+        ctx.fillStyle = 'rgba(255,255,255,' + s.a.toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = 0; i < twinkles.length; i++) {
+        const s = twinkles[i];
+        let tw = 0.5 + 0.5 * Math.sin(t * s.sp + s.ph);
+        tw *= tw;
+        const a = (170 / 255) * tw;
+        if (a < 8 / 255) continue;
+        ctx.fillStyle = 'rgba(255,255,255,' + a.toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = rgba(acc, 150 / 255);
+      ctx.fillRect(0, hy - 0.8, w, 1.6);
+      for (let i = 0; i < 16; i++) {
+        let d = ((i / 16) + t * 0.16) % 1;
+        if (d < 0) d += 1;
+        const y = hy + depth * Math.pow(d, 2.15);
+        const la = Math.min(255, Math.round(22 + 120 * d)) / 255;
+        ctx.fillStyle = rgba(acc, la);
+        ctx.fillRect(0, y, w, 1);
+      }
+      ctx.strokeStyle = rgba(acc, 74 / 255);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      const kmax = Math.ceil((cx / 54)) + 2;
+      for (let k = -kmax; k <= kmax; k++) {
+        const xb = cx + k * 54;
+        const xt = cx + (xb - cx) * 0.08;
+        ctx.moveTo(xt, hy);
+        ctx.lineTo(xb, h);
+      }
+      ctx.stroke();
+    }
+
+    function drawEmbers(t) {
+      const acc = BACKDROP_COLORS.accent, bright = BACKDROP_COLORS.bright, glow = BACKDROP_COLORS.glow;
+      let g = ctx.createRadialGradient(w * 0.5, h + 20, 0, w * 0.5, h + 20, 320);
+      g.addColorStop(0, rgba(glow, 46 / 255));
+      g.addColorStop(1, rgba(glow, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, h - 320, w, 320);
+      g = ctx.createRadialGradient(w * 0.72, 0, 0, w * 0.72, 0, 240);
+      g.addColorStop(0, rgba(glow, 22 / 255));
+      g.addColorStop(1, rgba(glow, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, 240);
+      for (let i = 0; i < embers.length; i++) {
+        const e = embers[i];
+        const speed = 0.055 + 0.09 * e.h3;
+        let rise = (t * speed + e.h1) % 1;
+        if (rise < 0) rise += 1;
+        const y = h + 12 - rise * (h + 36);
+        const x = e.h1 * w + Math.sin(t * (0.5 + e.h2 * 0.9) + e.h4 * Math.PI * 2) * (8 + 26 * e.h2) + rise * (e.h3 - 0.5) * 60;
+        const size = 1.1 + 2.4 * e.h2 * (0.35 + 0.65 * rise);
+        let fade = Math.sin(Math.PI * rise);
+        if (fade < 0) fade = 0;
+        let alpha = Math.round(200 * fade * (0.35 + 0.65 * e.h4));
+        if (alpha < 4) continue;
+        if (alpha > 255) alpha = 255;
+        const hs = size * 2.6;
+        ctx.fillStyle = rgba(acc, Math.floor(alpha / 5) / 255);
+        ctx.beginPath();
+        ctx.arc(x, y, hs * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+        const k = e.h4 * 0.7;
+        const cr = Math.round(acc[0] + (bright[0] - acc[0]) * k);
+        const cg = Math.round(acc[1] + (bright[1] - acc[1]) * k);
+        const cb = Math.round(acc[2] + (bright[2] - acc[2]) * k);
+        ctx.fillStyle = 'rgba(' + cr + ',' + cg + ',' + cb + ',' + (alpha / 255).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(x, y, size * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function draw(t) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      if (backdropMode === 'scan') { drawScan(t); return; }
+      if (backdropMode === 'crt') { drawCrt(t); return; }
+      if (backdropMode === 'grid') { drawGrid(t); return; }
+      if (backdropMode === 'embers') { drawEmbers(t); return; }
+      drawDots(t);
+    }
+
     resize();
     let reduce = false;
     try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
     if (reduce) {
+      backdropRedraw = function () { draw(0); };
       draw(0);
       window.addEventListener('resize', function () { resize(); draw(0); });
       return;
@@ -1475,7 +1759,8 @@
   // ---------- init ----------
   buttons = loadButtons();
   tileOrder = loadOrder();
-  initDotField();
+  applyTheme(LS.get(STORE_THEME, 'cyan'));
+  initBackdrop();
   initSelects();
   buildColorSwatches();
   initMods();

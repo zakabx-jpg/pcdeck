@@ -423,6 +423,7 @@ namespace PcDeck
                     ok["pc"] = Environment.MachineName;
                     ok["version"] = UpdateChecker.CurrentVersion;
                     ok["programs"] = ProgramsHelper.ClientButtons(config.SnapshotPrograms());
+                    ok["theme"] = Themes.CurrentId;
                     SendJson(stream, client, "200 OK", ok);
                     return;
                 }
@@ -622,9 +623,11 @@ namespace PcDeck
                 "Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'\r\n");
             AddStatic("/app.css", "text/css; charset=utf-8", LoadResource("PcDeck.web.app.css"), null);
             AddStatic("/app.js", "application/javascript; charset=utf-8", LoadResource("PcDeck.web.app.js"), null);
+            AddStatic("/theme.js", "application/javascript; charset=utf-8", LoadResource("PcDeck.web.theme.js"), null);
 
+            string bgHex = "#" + Themes.Current.Bg.R.ToString("X2") + Themes.Current.Bg.G.ToString("X2") + Themes.Current.Bg.B.ToString("X2");
             string manifest = "{\"name\":\"PC Deck\",\"short_name\":\"PC Deck\",\"start_url\":\"/\",\"display\":\"standalone\"," +
-                "\"background_color\":\"#05070A\",\"theme_color\":\"#05070A\",\"icons\":[" +
+                "\"background_color\":\"" + bgHex + "\",\"theme_color\":\"" + bgHex + "\",\"icons\":[" +
                 "{\"src\":\"/icon-192.png\",\"sizes\":\"192x192\",\"type\":\"image/png\"}," +
                 "{\"src\":\"/icon-512.png\",\"sizes\":\"512x512\",\"type\":\"image/png\"}]}";
             AddStatic("/manifest.webmanifest", "application/manifest+json; charset=utf-8", Encoding.UTF8.GetBytes(manifest), null);
@@ -645,10 +648,10 @@ namespace PcDeck
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.Clear(Color.Transparent);
                     RectangleF rect = new RectangleF(size * 0.01f, size * 0.01f, size * 0.98f, size * 0.98f);
-                    using (GraphicsPath path = IconFactory.RoundedRect(rect, size * 0.24f))
+                    using (GraphicsPath path = IconFactory.IconPath(rect, size))
                     using (LinearGradientBrush brush = new LinearGradientBrush(
                         new Rectangle(0, 0, size, size),
-                        Color.FromArgb(0x66, 0xD4, 0xFF), Color.FromArgb(0x2B, 0x7F, 0xD4), 45f))
+                        Theme.AccentLight, Theme.Accent2, 45f))
                     {
                         g.FillPath(brush, path);
                     }

@@ -60,6 +60,14 @@ public class ConnectionDialog extends SheetDialog {
         View btnClose = findViewById(R.id.btnClose);
         View btnCancel = findViewById(R.id.btnCancel);
         View btnConnect = findViewById(R.id.btnConnect);
+        btnClose.setBackground(Ui.smallIconButtonBg(getContext()));
+        connectError.setBackground(Ui.formErrorBg(getContext()));
+        btnScan.setBackground(Ui.buttonBg(getContext(), Ui.BTN_OUTLINE));
+        btnCancel.setBackground(Ui.buttonBg(getContext(), Ui.BTN_GHOST));
+        btnConnect.setBackground(Ui.buttonBg(getContext(), Ui.BTN_ACCENT));
+        etHost.setBackground(Ui.inputBg(getContext()));
+        etPort.setBackground(Ui.inputBg(getContext()));
+        etCode.setBackground(Ui.inputBg(getContext()));
 
         if (!TextUtils.isEmpty(initHost)) etHost.setText(initHost);
         etPort.setText(String.valueOf(initPort > 0 ? initPort : 8765));

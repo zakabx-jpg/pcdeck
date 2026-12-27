@@ -93,12 +93,12 @@ namespace PcDeck
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(BackColor);
             RectangleF box = new RectangleF(1f, (Height - 16) / 2f, 16f, 16f);
-            using (GraphicsPath path = IconFactory.RoundedRect(box, 4.5f))
+            using (GraphicsPath path = IconFactory.ShapePath(box, 4.5f))
             {
-                Color fill = isChecked ? Color.FromArgb(36, 106, 211, 255)
+                Color fill = isChecked ? Theme.Alpha(Theme.Accent, 36)
                     : hover ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(8, 255, 255, 255);
                 Color border = isChecked ? Theme.Accent
-                    : hover || Focused ? Color.FromArgb(170, 106, 211, 255) : Theme.Line2;
+                    : hover || Focused ? Theme.Alpha(Theme.Accent, 170) : Theme.Line2;
                 using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, path);
                 using (Pen p = new Pen(border, 1f)) g.DrawPath(p, path);
             }
@@ -108,7 +108,7 @@ namespace PcDeck
             }
             g.SmoothingMode = SmoothingMode.Default;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-            using (SolidBrush tb = new SolidBrush(isChecked || hover ? Theme.Text : Theme.Text2))
+            using (SolidBrush tb = new SolidBrush(isChecked || hover ? Theme.Text : Theme.Mix(Theme.Text2, Theme.Text, 0.3f)))
             using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
             {
                 sf.LineAlignment = StringAlignment.Center;
@@ -164,7 +164,7 @@ namespace PcDeck
 
             chkRemember = new PixelCheck();
             chkRemember.Text = "Запомнить выбор";
-            chkRemember.Location = new Point(36, 132);
+            chkRemember.Location = new Point(36, 136);
             chkRemember.Size = new Size(220, 26);
             Controls.Add(chkRemember);
 
@@ -224,24 +224,25 @@ namespace PcDeck
             Graphics g = e.Graphics;
             Rectangle rect = new Rectangle(16, 16, 400, 212);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath path = IconFactory.RoundedRect(new RectangleF(rect.X + 0.5f, rect.Y + 0.5f, rect.Width - 1f, rect.Height - 1f), 18f))
+            using (GraphicsPath path = IconFactory.ShapePath(new RectangleF(rect.X + 0.5f, rect.Y + 0.5f, rect.Width - 1f, rect.Height - 1f), 18f))
             {
                 using (SolidBrush b = new SolidBrush(Theme.Card)) g.FillPath(b, path);
                 Region oldClip = g.Clip;
                 g.SetClip(path, CombineMode.Intersect);
                 Rectangle glowRect = new Rectangle(rect.X, rect.Y, rect.Width, 96);
-                using (LinearGradientBrush lg = new LinearGradientBrush(glowRect, Color.FromArgb(16, 106, 211, 255), Color.FromArgb(0, 106, 211, 255), LinearGradientMode.Vertical))
+                using (LinearGradientBrush lg = new LinearGradientBrush(glowRect, Theme.Alpha(Theme.Accent, 16), Theme.Alpha(Theme.Accent, 0), LinearGradientMode.Vertical))
                 {
                     g.FillRectangle(lg, glowRect);
                 }
                 g.Clip = oldClip;
                 using (Pen p = new Pen(Theme.Line, 1f)) g.DrawPath(p, path);
             }
+            IconFactory.Decorate(g, new RectangleF(rect.X + 0.5f, rect.Y + 0.5f, rect.Width - 1f, rect.Height - 1f), 18f, Theme.Accent, Theme.Alpha(Theme.Accent, 70));
             RectangleF gb = new RectangleF(rect.X + 20, rect.Y + 20, 26, 26);
-            using (GraphicsPath gp = IconFactory.RoundedRect(gb, 8f))
+            using (GraphicsPath gp = IconFactory.ShapePath(gb, 8f))
             {
-                using (SolidBrush b = new SolidBrush(Color.FromArgb(28, 106, 211, 255))) g.FillPath(b, gp);
-                using (Pen p = new Pen(Color.FromArgb(120, 106, 211, 255), 1f)) g.DrawPath(p, gp);
+                using (SolidBrush b = new SolidBrush(Theme.Alpha(Theme.Accent, 28))) g.FillPath(b, gp);
+                using (Pen p = new Pen(Theme.Alpha(Theme.Accent, 120), 1f)) g.DrawPath(p, gp);
             }
             PixelIcons.Draw(g, "×", new RectangleF(gb.X + 6, gb.Y + 6, 14, 14), Theme.Accent);
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
@@ -254,7 +255,7 @@ namespace PcDeck
             };
             for (int i = 0; i < lines.Length; i++)
             {
-                DrawLine(g, lines[i], fText, Theme.Text2, rect.X + 20, rect.Y + 64 + i * 18);
+                DrawLine(g, lines[i], fText, Theme.Mix(Theme.Text2, Theme.Text, 0.35f), rect.X + 20, rect.Y + 64 + i * 20);
             }
         }
 

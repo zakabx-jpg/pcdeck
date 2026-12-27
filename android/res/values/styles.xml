@@ -1,18 +1,99 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/bg</item>
-        <item name="android:colorAccent">@color/accent</item>
-        <item name="android:colorPrimary">@color/bg</item>
-        <item name="android:colorPrimaryDark">@color/bg</item>
-        <item name="android:colorControlNormal">@color/text_secondary</item>
-        <item name="android:colorControlActivated">@color/accent</item>
-        <item name="android:textColorPrimary">@color/text_primary</item>
-        <item name="android:textColorSecondary">@color/text_secondary</item>
-        <item name="android:textColorHint">@color/text_muted</item>
+        <item name="pcBg">#05070A</item>
+        <item name="pcSurface">#0D1116</item>
+        <item name="pcField">#0B0F14</item>
+        <item name="pcSheet">#080B0F</item>
+        <item name="pcPopup">#0E1217</item>
+        <item name="pcDim">#3A4450</item>
+        <item name="pcAccent">#6AD3FF</item>
+        <item name="pcAccentLight">#8FE2FF</item>
+        <item name="pcAccentMid">#56C3F6</item>
+        <item name="pcOnAccent">#04121C</item>
+        <item name="pcText">#F3F6F8</item>
+        <item name="pcTextSecondary">#98A3AF</item>
+        <item name="pcTextMuted">#5F6B77</item>
+        <item name="android:windowBackground">?attr/pcBg</item>
+        <item name="android:colorAccent">?attr/pcAccent</item>
+        <item name="android:colorPrimary">?attr/pcBg</item>
+        <item name="android:colorPrimaryDark">?attr/pcBg</item>
+        <item name="android:colorControlNormal">?attr/pcTextSecondary</item>
+        <item name="android:colorControlActivated">?attr/pcAccent</item>
+        <item name="android:textColorPrimary">?attr/pcText</item>
+        <item name="android:textColorSecondary">?attr/pcTextSecondary</item>
+        <item name="android:textColorHint">?attr/pcTextMuted</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:fontFamily">monospace</item>
         <item name="android:windowActionModeOverlay">true</item>
+    </style>
+
+    <style name="AppTheme.Marathon" parent="AppTheme">
+        <item name="pcBg">#050805</item>
+        <item name="pcSurface">#0A120B</item>
+        <item name="pcField">#071008</item>
+        <item name="pcSheet">#060C07</item>
+        <item name="pcPopup">#0B150D</item>
+        <item name="pcDim">#324232</item>
+        <item name="pcAccent">#C2FE0B</item>
+        <item name="pcAccentLight">#D6FE59</item>
+        <item name="pcAccentMid">#A8E40A</item>
+        <item name="pcOnAccent">#111A00</item>
+        <item name="pcText">#EDF6E4</item>
+        <item name="pcTextSecondary">#93A98E</item>
+        <item name="pcTextMuted">#5E715C</item>
+        <item name="android:fontFamily">sans-serif-condensed</item>
+    </style>
+
+    <style name="AppTheme.Amber" parent="AppTheme">
+        <item name="pcBg">#0A0705</item>
+        <item name="pcSurface">#120E0A</item>
+        <item name="pcField">#0E0B07</item>
+        <item name="pcSheet">#0B0805</item>
+        <item name="pcPopup">#18130E</item>
+        <item name="pcDim">#4A4034</item>
+        <item name="pcAccent">#FFB454</item>
+        <item name="pcAccentLight">#FFCC8B</item>
+        <item name="pcAccentMid">#F2A141</item>
+        <item name="pcOnAccent">#1C0F02</item>
+        <item name="pcText">#FAF3E8</item>
+        <item name="pcTextSecondary">#B3A48F</item>
+        <item name="pcTextMuted">#7A6C58</item>
+        <item name="android:fontFamily">serif</item>
+    </style>
+
+    <style name="AppTheme.Violet" parent="AppTheme">
+        <item name="pcBg">#07050E</item>
+        <item name="pcSurface">#0E0B18</item>
+        <item name="pcField">#0B0914</item>
+        <item name="pcSheet">#080611</item>
+        <item name="pcPopup">#141120</item>
+        <item name="pcDim">#453C52</item>
+        <item name="pcAccent">#C08BFF</item>
+        <item name="pcAccentLight">#D4B0FF</item>
+        <item name="pcAccentMid">#AF77F5</item>
+        <item name="pcOnAccent">#120622</item>
+        <item name="pcText">#F3EEFA</item>
+        <item name="pcTextSecondary">#A79BB8</item>
+        <item name="pcTextMuted">#6E6380</item>
+        <item name="android:fontFamily">sans-serif-light</item>
+    </style>
+
+    <style name="AppTheme.Crimson" parent="AppTheme">
+        <item name="pcBg">#0C0507</item>
+        <item name="pcSurface">#140A0D</item>
+        <item name="pcField">#10080A</item>
+        <item name="pcSheet">#0D0608</item>
+        <item name="pcPopup">#1B0E12</item>
+        <item name="pcDim">#4D3A40</item>
+        <item name="pcAccent">#FF5C7E</item>
+        <item name="pcAccentLight">#FF90A7</item>
+        <item name="pcAccentMid">#F14D72</item>
+        <item name="pcOnAccent">#1E040B</item>
+        <item name="pcText">#FBF0F2</item>
+        <item name="pcTextSecondary">#B79AA1</item>
+        <item name="pcTextMuted">#7E6268</item>
+        <item name="android:fontFamily">sans-serif-black</item>
     </style>
 
     <style name="SheetDialogTheme" parent="android:Theme.Material.Dialog">
@@ -22,13 +103,12 @@
         <item name="android:windowAnimationStyle">@style/SheetWindowAnim</item>
         <item name="android:backgroundDimEnabled">true</item>
         <item name="android:windowContentOverlay">@null</item>
-        <item name="android:colorAccent">@color/accent</item>
-        <item name="android:colorControlActivated">@color/accent</item>
-        <item name="android:colorControlNormal">@color/text_secondary</item>
-        <item name="android:textColorPrimary">@color/text_primary</item>
-        <item name="android:textColorSecondary">@color/text_secondary</item>
-        <item name="android:textColorHint">@color/text_muted</item>
-        <item name="android:fontFamily">monospace</item>
+        <item name="android:colorAccent">?attr/pcAccent</item>
+        <item name="android:colorControlActivated">?attr/pcAccent</item>
+        <item name="android:colorControlNormal">?attr/pcTextSecondary</item>
+        <item name="android:textColorPrimary">?attr/pcText</item>
+        <item name="android:textColorSecondary">?attr/pcTextSecondary</item>
+        <item name="android:textColorHint">?attr/pcTextMuted</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 
@@ -41,17 +121,15 @@
         <item name="android:textSize">9sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0.18</item>
-        <item name="android:textColor">@color/text_muted</item>
+        <item name="android:textColor">?attr/pcTextMuted</item>
         <item name="android:layout_marginTop">17dp</item>
         <item name="android:layout_marginBottom">8dp</item>
     </style>
 
     <style name="InputBox">
-        <item name="android:background">@drawable/bg_input</item>
-        <item name="android:textColor">@color/text_primary</item>
-        <item name="android:textColorHint">@color/text_muted</item>
+        <item name="android:textColor">?attr/pcText</item>
+        <item name="android:textColorHint">?attr/pcTextMuted</item>
         <item name="android:textSize">15sp</item>
-        <item name="android:fontFamily">monospace</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:paddingLeft">14dp</item>

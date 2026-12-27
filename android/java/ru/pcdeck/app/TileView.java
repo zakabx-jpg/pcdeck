@@ -36,6 +36,7 @@ public class TileView extends FrameLayout {
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint miniPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path clipPath = new Path();
+    private final Path borderPath = new Path();
 
     public TileView(Context c, boolean addMode, String icon, String label, int color) {
         super(c);
@@ -46,7 +47,7 @@ public class TileView extends FrameLayout {
         setFocusable(true);
         setWillNotDraw(false);
         if (addMode) {
-            setBackgroundResource(R.drawable.bg_tile_add);
+            setBackground(Ui.tileAddBg(c));
             LinearLayout box = new LinearLayout(c);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setGravity(Gravity.CENTER);
@@ -58,7 +59,7 @@ public class TileView extends FrameLayout {
             TextView t = new TextView(c);
             t.setText("ДОБАВИТЬ");
             t.setTextSize(9);
-            t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            t.setTypeface(Ui.typefaceBold());
             t.setLetterSpacing(0.16f);
             t.setIncludeFontPadding(false);
             t.setTextColor(Ui.TEXT_SECONDARY);
@@ -82,7 +83,7 @@ public class TileView extends FrameLayout {
         addView(iconView, ilp);
 
         badgeView = new FrameLayout(c);
-        badgeView.setBackground(Ui.roundedStroke(0xB805070A, Ui.dp(c, 7), Math.max(1, Ui.dp(c, 1)), 0x806AD3FF));
+        badgeView.setBackground(Ui.roundedStroke(Ui.alpha(Ui.BG, 0xB8), Ui.dp(c, 7), Math.max(1, Ui.dp(c, 1)), Ui.alpha(Ui.ACCENT, 0x80)));
         PixelIconView pencil = new PixelIconView(c);
         pencil.setIcon("✎");
         pencil.setColor(Ui.ACCENT);
@@ -99,8 +100,8 @@ public class TileView extends FrameLayout {
         labelView = new TextView(c);
         labelView.setTextColor(Ui.TEXT);
         labelView.setTextSize(11);
-        labelView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        labelView.setLetterSpacing(0.015f);
+        labelView.setTypeface(Ui.typefaceBold());
+        labelView.setLetterSpacing(Ui.SHAPE == Ui.SHAPE_CHAMFER || Ui.SHAPE == Ui.SHAPE_OCT ? 0.04f : 0.015f);
         labelView.setMaxLines(2);
         labelView.setEllipsize(TextUtils.TruncateAt.END);
         labelView.setLineSpacing(0, 1.15f);
@@ -175,9 +176,9 @@ public class TileView extends FrameLayout {
         Context c = getContext();
 
         clipPath.reset();
-        clipPath.addRoundRect(0, 0, w, h, radius, radius, Path.Direction.CW);
+        DeckBg.pathFor(clipPath, 0, 0, w, h, radius, false);
 
-        bgPaint.setShader(new LinearGradient(0, 0, 0, h, 0xFF10151B, 0xFF0A0D11, Shader.TileMode.CLAMP));
+        bgPaint.setShader(new LinearGradient(0, 0, 0, h, Ui.TILE_HI, Ui.TILE_LO, Shader.TileMode.CLAMP));
         canvas.drawPath(clipPath, bgPaint);
         bgPaint.setShader(null);
 
@@ -195,21 +196,20 @@ public class TileView extends FrameLayout {
         canvas.drawRect(0, 0, w, h, tintPaint);
         tintPaint.setShader(null);
 
-        float gap = Math.max(1f, Ui.dp(c, 12));
-        dotPaint.setColor(0x0AFFFFFF);
-        float dr = Math.max(1f, density * 0.75f);
-        for (float y = gap / 2f; y < h; y += gap) {
-            for (float x = gap / 2f; x < w; x += gap) {
-                canvas.drawCircle(x, y, dr, dotPaint);
-            }
-        }
+        DeckBg.pattern(canvas, dotPaint, w, h);
         canvas.restore();
 
+        int borderColor = Ui.STROKE;
+        if (Ui.SHAPE == Ui.SHAPE_TUBE) borderColor = Ui.alpha(Ui.ACCENT, 0x80);
+        else if (Ui.SHAPE == Ui.SHAPE_OCT) borderColor = Ui.alpha(Ui.ACCENT, 0x6B);
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(Math.max(1f, density));
-        borderPaint.setColor(Ui.STROKE);
+        borderPaint.setColor(borderColor);
         float inset = borderPaint.getStrokeWidth() / 2f;
-        canvas.drawRoundRect(inset, inset, w - inset, h - inset, radius - inset, radius - inset, borderPaint);
+        DeckBg.pathFor(borderPath, inset, inset, w - inset * 2f, h - inset * 2f, radius, false);
+        canvas.drawPath(borderPath, borderPaint);
+        DeckBg.decorate(canvas, borderPaint, inset, inset, w - inset * 2f, h - inset * 2f, radius, false,
+                Ui.alpha(Ui.ACCENT, 200), Ui.alpha(Ui.ACCENT, 70));
 
         if (!editing) {
             float sq = Ui.dp(c, 4);

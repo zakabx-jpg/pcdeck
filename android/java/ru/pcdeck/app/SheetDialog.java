@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -42,6 +43,17 @@ public abstract class SheetDialog extends Dialog {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+    }
+
+    @Override
+    public void setContentView(int layoutResID) {
+        super.setContentView(layoutResID);
+        View content = findViewById(android.R.id.content);
+        if (content instanceof ViewGroup && ((ViewGroup) content).getChildCount() > 0) {
+            ((ViewGroup) content).getChildAt(0).setBackground(Ui.sheetBg(getContext()));
+        }
+        View handle = findViewById(R.id.sheetHandle);
+        if (handle != null) handle.setBackground(Ui.rounded(Ui.DIM, Ui.dp(getContext(), 2)));
     }
 
     protected void applyHeight() {

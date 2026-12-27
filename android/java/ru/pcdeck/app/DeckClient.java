@@ -38,6 +38,7 @@ public class DeckClient {
     public interface Listener {
         void onStateChanged(State state, String detail);
         void onProgramsChanged(List<DeckButton> programs);
+        void onThemeChanged(String theme);
     }
 
     public interface ActionCallback {
@@ -307,6 +308,7 @@ public class DeckClient {
                 return;
             }
             String pc = resp.optString("pc", "");
+            String theme = resp.optString("theme", "");
             final List<DeckButton> programs = parsePrograms(resp);
             final Conn c = new Conn(s, os, gen);
             boolean install;
@@ -323,7 +325,7 @@ public class DeckClient {
             Thread t = new Thread(() -> readLoop(c, reader), "pcdeck-reader");
             t.setDaemon(true);
             t.start();
-            main.post(() -> onConnected(gen, c, pc, programs));
+            main.post(() -> onConnected(gen, c, pc, programs, theme));
         } catch (Exception e) {
             Log.d(TAG, "dial failed: " + e);
             closeQuietly(s);
@@ -374,6 +376,9 @@ public class DeckClient {
         } else if ("programs".equals(type)) {
             final List<DeckButton> programs = parsePrograms(o);
             if (programs != null && listener != null) listener.onProgramsChanged(programs);
+        } else if ("theme".equals(type)) {
+            String theme = o.optString("theme", "");
+            if (theme.length() > 0 && listener != null) listener.onThemeChanged(theme);
         }
     }
 
@@ -430,7 +435,7 @@ public class DeckClient {
         }
     }
 
-    private void onConnected(int gen, Conn c, String pc, List<DeckButton> programs) {
+    private void onConnected(int gen, Conn c, String pc, List<DeckButton> programs, String theme) {
         if (gen != generation || conn != c) {
             closeQuietly(c.socket);
             return;
@@ -438,6 +443,7 @@ public class DeckClient {
         retryDelayMs = 1000;
         state = State.CONNECTED;
         detail = pc;
+        if (theme != null && theme.length() > 0 && listener != null) listener.onThemeChanged(theme);
         if (programs != null && listener != null) listener.onProgramsChanged(programs);
         notifyListener(State.CONNECTED, pc);
         startHeartbeat(c);

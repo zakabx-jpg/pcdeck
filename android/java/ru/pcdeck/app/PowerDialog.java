@@ -1,6 +1,7 @@
 package ru.pcdeck.app;
 
 import android.content.Context;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -44,50 +45,51 @@ public class PowerDialog extends SheetDialog {
         View btnCancel = findViewById(R.id.btnPowerCancel);
         View btnClose = findViewById(R.id.btnPowerClose);
 
+        Context ctx = getContext();
         String icon;
         String heading;
         String text;
         String action;
-        int glyphBg;
+        Drawable glyphBg;
         int glyphColor;
-        int buttonBg;
+        int buttonKind;
         int buttonColor;
         if ("shutdown".equals(command)) {
             icon = "⏻";
             heading = "Выключить компьютер?";
             text = "ПК выключится сразу. Все открытые программы будут закрыты — сохраните несохранённые данные.";
             action = "ВЫКЛЮЧИТЬ";
-            glyphBg = R.drawable.bg_glyph_danger;
+            glyphBg = Ui.glyphBg(ctx, 0xFFFF6B6B);
             glyphColor = 0xFFFF6B6B;
-            buttonBg = R.drawable.bg_btn_danger;
-            buttonColor = getContext().getColor(R.color.on_danger);
+            buttonKind = Ui.BTN_DANGER;
+            buttonColor = ctx.getColor(R.color.on_danger);
         } else if ("restart".equals(command)) {
             icon = "🔄";
             heading = "Перезагрузить компьютер?";
             text = "ПК перезагрузится сразу. Все открытые программы будут закрыты — сохраните несохранённые данные.";
             action = "ПЕРЕЗАГРУЗИТЬ";
-            glyphBg = R.drawable.bg_glyph_amber;
+            glyphBg = Ui.glyphBg(ctx, Ui.AMBER);
             glyphColor = Ui.AMBER;
-            buttonBg = R.drawable.bg_btn_amber;
-            buttonColor = getContext().getColor(R.color.on_amber);
+            buttonKind = Ui.BTN_AMBER;
+            buttonColor = ctx.getColor(R.color.on_amber);
         } else if ("sleep".equals(command)) {
             icon = "🌙";
             heading = "Спящий режим?";
             text = "ПК перейдёт в спящий режим. Разбудить его можно кнопкой питания или клавиатурой.";
             action = "УСЫПИТЬ";
-            glyphBg = R.drawable.bg_glyph_azure;
+            glyphBg = Ui.glyphAzureBg(ctx);
             glyphColor = Ui.ACCENT;
-            buttonBg = R.drawable.bg_btn_accent;
-            buttonColor = getContext().getColor(R.color.on_accent);
+            buttonKind = Ui.BTN_ACCENT;
+            buttonColor = Ui.ON_ACCENT;
         } else {
             icon = "!";
             heading = "Управление питанием?";
             text = "На компьютере будет выполнена команда питания.";
             action = "ВЫПОЛНИТЬ";
-            glyphBg = R.drawable.bg_glyph_danger;
+            glyphBg = Ui.glyphBg(ctx, 0xFFFF6B6B);
             glyphColor = 0xFFFF6B6B;
-            buttonBg = R.drawable.bg_btn_danger;
-            buttonColor = getContext().getColor(R.color.on_danger);
+            buttonKind = Ui.BTN_DANGER;
+            buttonColor = ctx.getColor(R.color.on_danger);
         }
 
         title.setText(heading);
@@ -95,10 +97,12 @@ public class PowerDialog extends SheetDialog {
         note.setText("Команда выполнится на компьютере сразу после подтверждения.");
         glyph.setIcon(icon);
         glyph.setColor(glyphColor);
-        glyph.setBackgroundResource(glyphBg);
+        glyph.setBackground(glyphBg);
         btnConfirm.setText(action);
-        btnConfirm.setBackgroundResource(buttonBg);
+        btnConfirm.setBackground(Ui.buttonBg(ctx, buttonKind));
         btnConfirm.setTextColor(buttonColor);
+        btnCancel.setBackground(Ui.buttonBg(ctx, Ui.BTN_GHOST));
+        btnClose.setBackground(Ui.smallIconButtonBg(ctx));
 
         btnCancel.setOnClickListener(new View.OnClickListener() {
             @Override

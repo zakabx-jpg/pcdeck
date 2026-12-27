@@ -9,5 +9,6 @@ mkdir -p ../dist
   "-resource:src\\web\\index.html,PcDeck.web.index.html" \
   "-resource:src\\web\\app.css,PcDeck.web.app.css" \
   "-resource:src\\web\\app.js,PcDeck.web.app.js" \
-  "src\\Program.cs" "src\\ServerConfig.cs" "src\\NetInfo.cs" "src\\DeckServer.cs" "src\\WinActions.cs" "src\\TrayUi.cs" "src\\PixelIcons.cs" "src\\WebServer.cs" "src\\QrCode.cs" "src\\Programs.cs" "src\\UpdateChecker.cs" "src\\SelfUpdater.cs" "src\\CloseDialog.cs" "src\\UpdateApkDialog.cs"
+  "-resource:src\\web\\theme.js,PcDeck.web.theme.js" \
+  "src\\Program.cs" "src\\ServerConfig.cs" "src\\NetInfo.cs" "src\\DeckServer.cs" "src\\WinActions.cs" "src\\TrayUi.cs" "src\\PixelIcons.cs" "src\\WebServer.cs" "src\\QrCode.cs" "src\\Programs.cs" "src\\UpdateChecker.cs" "src\\SelfUpdater.cs" "src\\CloseDialog.cs" "src\\UpdateApkDialog.cs" "src\\WhatsNew.cs" "src\\WhatsNewDialog.cs" "src\\Themes.cs"
 echo "BUILT: ../dist/PCDeck.Server.exe"

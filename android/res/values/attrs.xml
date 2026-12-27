@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <attr name="pcBg" format="color" />
+    <attr name="pcSurface" format="color" />
+    <attr name="pcField" format="color" />
+    <attr name="pcSheet" format="color" />
+    <attr name="pcPopup" format="color" />
+    <attr name="pcDim" format="color" />
+    <attr name="pcAccent" format="color" />
+    <attr name="pcAccentLight" format="color" />
+    <attr name="pcAccentMid" format="color" />
+    <attr name="pcOnAccent" format="color" />
+    <attr name="pcText" format="color" />
+    <attr name="pcTextSecondary" format="color" />
+    <attr name="pcTextMuted" format="color" />
+</resources>

@@ -161,6 +161,11 @@ namespace PcDeck
                     return false;
                 }
 
+                if (!string.IsNullOrEmpty(info.Version) && !string.IsNullOrEmpty(info.Body))
+                {
+                    WhatsNewStore.SavePending(info.Version, info.Body);
+                }
+
                 summary = "Обновление " + version + " установлено.";
                 if (apkReady && apkWarning.Length == 0) summary += " Новый " + ApkFileName + " сохранён рядом с программой.";
                 if (apkWarning.Length > 0) summary += " Внимание: " + apkWarning + ".";

@@ -17,6 +17,9 @@ namespace PcDeck
         public int WebPort = 8080;
         public string Token = "";
         public string CloseAction = CloseAsk;
+        public string LastVersion = "";
+        public string Theme = Themes.DefaultId;
+        public bool ExistedBefore;
 
         public readonly List<ProgramItem> Programs = new List<ProgramItem>();
         private readonly object programsLock = new object();
@@ -41,12 +44,16 @@ namespace PcDeck
             ServerConfig cfg = new ServerConfig();
             try
             {
-                if (File.Exists(ConfigPath))
+                bool exists = File.Exists(ConfigPath);
+                cfg.ExistedBefore = exists;
+                if (exists)
                 {
                     JavaScriptSerializer ser = new JavaScriptSerializer();
                     Dictionary<string, object> map = ser.Deserialize<Dictionary<string, object>>(File.ReadAllText(ConfigPath));
                     if (map != null)
                     {
+                        if (map.ContainsKey("lastVersion") && map["lastVersion"] != null) cfg.LastVersion = Convert.ToString(map["lastVersion"]).Trim();
+                        if (map.ContainsKey("theme") && map["theme"] != null) cfg.Theme = Themes.Normalize(Convert.ToString(map["theme"])).Id;
                         if (map.ContainsKey("port")) cfg.Port = Convert.ToInt32(map["port"]);
                         if (map.ContainsKey("discoveryPort")) cfg.DiscoveryPort = Convert.ToInt32(map["discoveryPort"]);
                         if (map.ContainsKey("webPort")) cfg.WebPort = Convert.ToInt32(map["webPort"]);
@@ -67,6 +74,7 @@ namespace PcDeck
             if (cfg.DiscoveryPort < 1024 || cfg.DiscoveryPort > 65535) cfg.DiscoveryPort = 47777;
             if (cfg.WebPort < 1024 || cfg.WebPort > 65535) cfg.WebPort = 8080;
             if (string.IsNullOrEmpty(cfg.Token) || cfg.Token.Length < 4) cfg.Token = GenerateToken();
+            cfg.Theme = Themes.Normalize(cfg.Theme).Id;
             cfg.Save();
             return cfg;
         }
@@ -81,6 +89,8 @@ namespace PcDeck
                 map["webPort"] = WebPort;
                 map["token"] = Token;
                 map["closeAction"] = CloseAction;
+                map["lastVersion"] = LastVersion ?? "";
+                map["theme"] = Themes.Normalize(Theme).Id;
                 List<Dictionary<string, object>> prog = new List<Dictionary<string, object>>();
                 lock (programsLock)
                 {

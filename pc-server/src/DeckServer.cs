@@ -203,6 +203,22 @@ namespace PcDeck
             }
         }
 
+        public void BroadcastTheme()
+        {
+            Dictionary<string, object> msg = new Dictionary<string, object>();
+            msg["type"] = "theme";
+            msg["theme"] = Themes.CurrentId;
+            List<ClientSession> copy;
+            lock (sessionsLock)
+            {
+                copy = new List<ClientSession>(sessions);
+            }
+            foreach (ClientSession s in copy)
+            {
+                if (s.Authenticated) Send(s, msg);
+            }
+        }
+
         private void AcceptLoop()
         {
             while (running)
@@ -293,6 +309,7 @@ namespace PcDeck
                 ok["pc"] = Environment.MachineName;
                 ok["version"] = UpdateChecker.CurrentVersion;
                 ok["programs"] = ProgramsHelper.ClientButtons(config.SnapshotPrograms());
+                ok["theme"] = Themes.CurrentId;
                 Send(s, ok);
                 Log("Подключено устройство: " + s.Device + " (" + remote + ")");
                 RaiseAuthCount();
@@ -348,6 +365,7 @@ namespace PcDeck
             {
                 Dictionary<string, object> pong = new Dictionary<string, object>();
                 pong["type"] = "pong";
+                pong["theme"] = Themes.CurrentId;
                 Send(s, pong);
                 return;
             }

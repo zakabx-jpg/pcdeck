@@ -56,11 +56,15 @@ public class MainActivity extends Activity implements DeckClient.Listener {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        store = new ButtonStore(this);
+        String theme = Ui.normalizeTheme(store.getTheme());
+        Ui.applyTheme(theme);
+        Ui.setDensity(this);
+        setTheme(Ui.styleRes(theme));
         super.onCreate(savedInstanceState);
         setupEdgeToEdge();
         setContentView(R.layout.activity_main);
 
-        store = new ButtonStore(this);
         buttons.addAll(store.loadButtons());
         serverButtons.addAll(store.loadServerButtons());
         tileOrder.addAll(store.loadOrder());
@@ -72,19 +76,25 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         PixelIconView offlineGlyph = findViewById(R.id.offlineGlyph);
         offlineGlyph.setIcon("!");
         offlineGlyph.setColor(Ui.AMBER);
+        offlineGlyph.setBackground(Ui.glyphBg(this, Ui.AMBER));
         PixelIconView modeGlyph = findViewById(R.id.modeGlyph);
         modeGlyph.setIcon("✎");
         modeGlyph.setColor(Ui.ACCENT);
+        modeGlyph.setBackground(Ui.glyphAzureBg(this));
         statusDot = findViewById(R.id.statusDot);
         statusText = findViewById(R.id.statusText);
         btnEdit = findViewById(R.id.btnEdit);
+        btnEdit.setBackground(Ui.iconButtonBg(this, false));
         offlineBanner = findViewById(R.id.offlineBanner);
+        offlineBanner.setBackground(Ui.offlineBannerBg(this));
         offlineBannerText = findViewById(R.id.offlineBannerText);
         modeBanner = findViewById(R.id.modeBanner);
+        modeBanner.setBackground(Ui.bannerEditBg(this));
         scrollView = (ScrollView) findViewById(R.id.scroll);
         grid = findViewById(R.id.grid);
         grid.setOnDragListener(gridDragListener);
         View btnSettings = findViewById(R.id.btnSettings);
+        btnSettings.setBackground(Ui.iconButtonBg(this, false));
 
         applyInsets();
 
@@ -564,6 +574,16 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         if (programs != null) serverButtons.addAll(programs);
         store.saveServerButtons(serverButtons);
         renderGrid();
+    }
+
+    @Override
+    public void onThemeChanged(String theme) {
+        if (store == null) return;
+        String id = Ui.normalizeTheme(theme);
+        store.saveTheme(id);
+        if (id.equals(Ui.themeId())) return;
+        Ui.applyTheme(id);
+        recreate();
     }
 
     @Override

@@ -2,15 +2,14 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:background="@drawable/bg_sheet">
+    android:orientation="vertical">
 
     <View
+        android:id="@+id/sheetHandle"
         android:layout_width="36dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/bg_handle" />
+        android:layout_marginTop="10dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -32,7 +31,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="7dp"
                 android:text="PC DECK · ПИТАНИЕ"
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/pcTextMuted"
                 android:textSize="9sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.18" />
@@ -42,7 +41,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Выключить компьютер?"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/pcText"
                 android:textSize="17sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -51,11 +50,10 @@
             android:id="@+id/btnPowerClose"
             android:layout_width="36dp"
             android:layout_height="36dp"
-            android:background="@drawable/bg_circle_surface"
             android:src="@drawable/ic_close"
             android:scaleType="fitCenter"
             android:padding="9dp"
-            android:tint="@color/text_secondary"
+            android:tint="?attr/pcTextSecondary"
             android:contentDescription="Закрыть" />
     </LinearLayout>
 
@@ -73,7 +71,6 @@
             android:id="@+id/powerGlyph"
             android:layout_width="36dp"
             android:layout_height="36dp"
-            android:background="@drawable/bg_glyph_danger"
             android:padding="8dp" />
 
         <LinearLayout
@@ -87,7 +84,7 @@
                 android:id="@+id/powerDesc"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/pcTextSecondary"
                 android:textSize="12sp"
                 android:lineSpacingExtra="2dp" />
 
@@ -96,7 +93,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/pcTextMuted"
                 android:textSize="11sp"
                 android:lineSpacingExtra="2dp" />
         </LinearLayout>
@@ -117,9 +114,8 @@
             style="@style/SheetButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_btn_ghost"
             android:text="ОТМЕНА"
-            android:textColor="@color/text_secondary" />
+            android:textColor="?attr/pcTextSecondary" />
 
         <Space
             android:layout_width="0dp"
@@ -132,7 +128,6 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginLeft="8dp"
-            android:background="@drawable/bg_btn_danger"
             android:text="ВЫКЛЮЧИТЬ"
             android:textColor="@color/on_danger" />
     </LinearLayout>

@@ -18,6 +18,7 @@ public class ButtonStore {
     private static final String KEY_BUTTONS = "buttons";
     private static final String KEY_SERVER_BUTTONS = "server_buttons";
     private static final String KEY_TILE_ORDER = "tile_order";
+    private static final String KEY_THEME = "theme";
     private static final int DEFAULT_PORT = 8765;
 
     private final SharedPreferences prefs;
@@ -52,6 +53,14 @@ public class ButtonStore {
 
     public void savePcName(String name) {
         prefs.edit().putString(KEY_PC_NAME, name != null ? name : "").apply();
+    }
+
+    public String getTheme() {
+        return prefs.getString(KEY_THEME, "");
+    }
+
+    public void saveTheme(String id) {
+        prefs.edit().putString(KEY_THEME, id != null ? id : "").apply();
     }
 
     public List<DeckButton> loadButtons() {

@@ -45,7 +45,7 @@ public class WordmarkView extends View {
         long t = SystemClock.uptimeMillis() % 1150L;
         paint.setStyle(Paint.Style.FILL);
         paint.setAntiAlias(false);
-        paint.setColor(t < 633L ? Ui.ACCENT : 0x1F6AD3FF);
+        paint.setColor(t < 633L ? Ui.ACCENT : Ui.alpha(Ui.ACCENT, 0x1F));
         canvas.drawRect(41 * cell, 0, 43 * cell, 7 * cell, paint);
         if (attached) postInvalidateDelayed(50);
     }

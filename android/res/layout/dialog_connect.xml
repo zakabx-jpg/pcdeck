@@ -2,15 +2,14 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@drawable/bg_sheet">
+    android:orientation="vertical">
 
     <View
+        android:id="@+id/sheetHandle"
         android:layout_width="36dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/bg_handle" />
+        android:layout_marginTop="10dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -32,7 +31,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="7dp"
                 android:text="PC DECK · СЕАНС"
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/pcTextMuted"
                 android:textSize="9sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.18" />
@@ -41,7 +40,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Подключение к ПК"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/pcText"
                 android:textSize="17sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -50,11 +49,10 @@
             android:id="@+id/btnClose"
             android:layout_width="36dp"
             android:layout_height="36dp"
-            android:background="@drawable/bg_circle_surface"
             android:src="@drawable/ic_close"
             android:scaleType="fitCenter"
             android:padding="9dp"
-            android:tint="@color/text_secondary"
+            android:tint="?attr/pcTextSecondary"
             android:contentDescription="Закрыть" />
     </LinearLayout>
 
@@ -78,7 +76,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Введите код подключения из окна PC Deck Server на компьютере, к которому подключаетесь. Код показан в окне программы и в меню в трее."
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/pcTextSecondary"
                 android:textSize="12sp"
                 android:lineSpacingExtra="2dp" />
 
@@ -118,7 +116,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:background="@drawable/bg_form_error"
                 android:paddingLeft="12dp"
                 android:paddingRight="12dp"
                 android:paddingTop="10dp"
@@ -133,7 +130,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
                 android:text="Код подключения показан в окне PC Deck на компьютере. При первом запуске разрешите серверу доступ в брандмауэре Windows для частных сетей."
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/pcTextMuted"
                 android:textSize="11sp"
                 android:lineSpacingExtra="2dp" />
 
@@ -154,12 +151,11 @@
                     style="@style/SheetButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_btn_outline"
                     android:drawableStart="@drawable/ic_search"
                     android:drawablePadding="8dp"
-                    android:drawableTint="@color/accent"
+                    android:drawableTint="?attr/pcAccent"
                     android:text="Найти ПК"
-                    android:textColor="@color/text_primary" />
+                    android:textColor="?attr/pcText" />
 
                 <ProgressBar
                     android:id="@+id/scanProgress"
@@ -167,7 +163,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginLeft="10dp"
-                    android:indeterminateTint="@color/accent"
+                    android:indeterminateTint="?attr/pcAccent"
                     android:visibility="gone" />
 
                 <TextView
@@ -176,7 +172,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginLeft="10dp"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/pcTextSecondary"
                     android:textSize="12sp"
                     android:lineSpacingExtra="2dp" />
             </LinearLayout>
@@ -230,9 +226,8 @@
             style="@style/SheetButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_btn_ghost"
             android:text="ОТМЕНА"
-            android:textColor="@color/text_secondary" />
+            android:textColor="?attr/pcTextSecondary" />
 
         <Space
             android:layout_width="0dp"
@@ -245,8 +240,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginLeft="8dp"
-            android:background="@drawable/bg_btn_accent"
             android:text="ПОДКЛЮЧИТЬСЯ"
-            android:textColor="@color/on_accent" />
+            android:textColor="?attr/pcOnAccent" />
     </LinearLayout>
 </LinearLayout>

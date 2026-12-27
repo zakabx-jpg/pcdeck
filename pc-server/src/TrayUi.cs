@@ -12,30 +12,133 @@ namespace PcDeck
 {
     internal static class Theme
     {
-        public static readonly Color Bg = Color.FromArgb(5, 7, 10);
-        public static readonly Color Card = Color.FromArgb(13, 17, 22);
-        public static readonly Color CardHi = Color.FromArgb(17, 22, 29);
-        public static readonly Color Field = Color.FromArgb(11, 15, 20);
-        public static readonly Color LogBg = Color.FromArgb(6, 9, 13);
-        public static readonly Color Text = Color.FromArgb(243, 246, 248);
-        public static readonly Color Text2 = Color.FromArgb(152, 163, 175);
-        public static readonly Color Muted = Color.FromArgb(95, 107, 119);
-        public static readonly Color Accent = Color.FromArgb(106, 211, 255);
-        public static readonly Color Accent2 = Color.FromArgb(46, 159, 230);
-        public static readonly Color OnAccent = Color.FromArgb(4, 18, 28);
-        public static readonly Color Lime = Color.FromArgb(168, 240, 106);
-        public static readonly Color Amber = Color.FromArgb(255, 194, 102);
-        public static readonly Color Danger = Color.FromArgb(255, 107, 107);
-        public static readonly Color LogText = Color.FromArgb(170, 182, 194);
-        public static readonly Color Line = Color.FromArgb(19, 255, 255, 255);
-        public static readonly Color Line2 = Color.FromArgb(36, 255, 255, 255);
+        public static Color Bg = Color.FromArgb(5, 7, 10);
+        public static Color Card = Color.FromArgb(13, 17, 22);
+        public static Color CardHi = Color.FromArgb(17, 22, 29);
+        public static Color Field = Color.FromArgb(11, 15, 20);
+        public static Color LogBg = Color.FromArgb(6, 9, 13);
+        public static Color Text = Color.FromArgb(243, 246, 248);
+        public static Color Text2 = Color.FromArgb(152, 163, 175);
+        public static Color Muted = Color.FromArgb(95, 107, 119);
+        public static Color Accent = Color.FromArgb(106, 211, 255);
+        public static Color Accent2 = Color.FromArgb(46, 159, 230);
+        public static Color AccentLight = Color.FromArgb(143, 226, 255);
+        public static Color AccentMid = Color.FromArgb(86, 195, 246);
+        public static Color OnAccent = Color.FromArgb(4, 18, 28);
+        public static Color Lime = Color.FromArgb(168, 240, 106);
+        public static Color Amber = Color.FromArgb(255, 194, 102);
+        public static Color Danger = Color.FromArgb(255, 107, 107);
+        public static Color LogText = Color.FromArgb(170, 182, 194);
+        public static Color Line = Color.FromArgb(19, 255, 255, 255);
+        public static Color Line2 = Color.FromArgb(36, 255, 255, 255);
+        public static Color Glow = Color.FromArgb(64, 160, 255);
+        public static Color Bright = Color.FromArgb(246, 250, 255);
 
-        public const string MonoFamily = "Consolas";
+        public static ThemeShape Shape = ThemeShape.Round;
+        public static BackdropKind Backdrop = BackdropKind.Dots;
+        public static string FontFamilyName = "Consolas";
+        public static float FontScale = 1f;
+
+        public static Color Alpha(Color c, int alpha)
+        {
+            return Color.FromArgb(alpha, c.R, c.G, c.B);
+        }
+
+        public static Color Mix(Color a, Color b, float k)
+        {
+            if (k <= 0f) return a;
+            if (k >= 1f) return b;
+            return Color.FromArgb(
+                (int)Math.Round(a.A + (b.A - a.A) * k),
+                (int)Math.Round(a.R + (b.R - a.R) * k),
+                (int)Math.Round(a.G + (b.G - a.G) * k),
+                (int)Math.Round(a.B + (b.B - a.B) * k));
+        }
+
+        public static void Use(ThemePalette p)
+        {
+            if (p == null) return;
+            Bg = p.Bg;
+            Card = p.Card;
+            CardHi = p.CardHi;
+            Field = p.Field;
+            LogBg = p.LogBg;
+            Text = p.Text;
+            Text2 = p.Text2;
+            Muted = p.Muted;
+            Accent = p.Accent;
+            Accent2 = p.Accent2;
+            AccentLight = p.AccentLight;
+            AccentMid = p.AccentMid;
+            OnAccent = p.OnAccent;
+            Lime = p.Lime;
+            Amber = p.Amber;
+            Danger = p.Danger;
+            LogText = p.LogText;
+            Line = p.Line;
+            Line2 = p.Line2;
+            Glow = p.Glow;
+            Bright = p.Bright;
+            Shape = ParseShape(p.Shape);
+            Backdrop = ParseBackdrop(p.Backdrop);
+            FontFamilyName = string.IsNullOrEmpty(p.Font) ? "Consolas" : p.Font;
+            FontScale = p.FontScale > 0.1f ? p.FontScale : 1f;
+        }
+
+        private static ThemeShape ParseShape(string s)
+        {
+            switch ((s ?? "").Trim().ToLowerInvariant())
+            {
+                case "chamfer": return ThemeShape.Chamfer;
+                case "pill": return ThemeShape.Pill;
+                case "tube": return ThemeShape.Tube;
+                case "oct": return ThemeShape.Oct;
+                default: return ThemeShape.Round;
+            }
+        }
+
+        private static BackdropKind ParseBackdrop(string s)
+        {
+            switch ((s ?? "").Trim().ToLowerInvariant())
+            {
+                case "scan": return BackdropKind.Scan;
+                case "crt": return BackdropKind.Crt;
+                case "grid": return BackdropKind.Grid;
+                case "embers": return BackdropKind.Embers;
+                default: return BackdropKind.Dots;
+            }
+        }
 
         public static Font Mono(float size, FontStyle style)
         {
-            return new Font(MonoFamily, size, style);
+            float px = size * FontScale;
+            try
+            {
+                return new Font(FontFamilyName, px, style);
+            }
+            catch
+            {
+                return new Font(FontFamilyName, px, FontStyle.Regular);
+            }
         }
+    }
+
+    internal enum ThemeShape
+    {
+        Round,
+        Chamfer,
+        Pill,
+        Tube,
+        Oct
+    }
+
+    internal enum BackdropKind
+    {
+        Dots,
+        Scan,
+        Crt,
+        Grid,
+        Embers
     }
 
     internal static class IconFactory
@@ -57,6 +160,94 @@ namespace PcDeck
             return path;
         }
 
+        public static GraphicsPath ChamferRect(RectangleF r, float cut, bool tl, bool tr, bool br, bool bl)
+        {
+            if (cut * 2f > r.Width) cut = r.Width / 2f;
+            if (cut * 2f > r.Height) cut = r.Height / 2f;
+            List<PointF> pts = new List<PointF>();
+            if (tl) pts.Add(new PointF(r.Left + cut, r.Top)); else pts.Add(new PointF(r.Left, r.Top));
+            if (tr) { pts.Add(new PointF(r.Right - cut, r.Top)); pts.Add(new PointF(r.Right, r.Top + cut)); }
+            else pts.Add(new PointF(r.Right, r.Top));
+            if (br) { pts.Add(new PointF(r.Right, r.Bottom - cut)); pts.Add(new PointF(r.Right - cut, r.Bottom)); }
+            else pts.Add(new PointF(r.Right, r.Bottom));
+            if (bl) { pts.Add(new PointF(r.Left + cut, r.Bottom)); pts.Add(new PointF(r.Left, r.Bottom - cut)); }
+            else pts.Add(new PointF(r.Left, r.Bottom));
+            if (tl) pts.Add(new PointF(r.Left, r.Top + cut));
+            GraphicsPath path = new GraphicsPath();
+            path.AddPolygon(pts.ToArray());
+            path.CloseFigure();
+            return path;
+        }
+
+        public static float CutOf(RectangleF r, float radius)
+        {
+            if (r.Height <= 48f) return Math.Min(r.Width * 0.4f, Math.Max(5f, r.Height * 0.30f));
+            float c = radius * 0.92f;
+            float max = Math.Min(r.Width, r.Height) * 0.28f;
+            if (c > max) c = max;
+            return Math.Max(4f, c);
+        }
+
+        public static GraphicsPath ShapePath(RectangleF r, float radius)
+        {
+            switch (Theme.Shape)
+            {
+                case ThemeShape.Chamfer:
+                    return ChamferRect(r, CutOf(r, radius), true, false, true, false);
+                case ThemeShape.Pill:
+                    return RoundedRect(r, r.Height <= 48f ? r.Height / 2f : radius * 1.5f);
+                case ThemeShape.Tube:
+                    return RoundedRect(r, r.Height <= 48f ? r.Height / 2f : radius + 2f);
+                case ThemeShape.Oct:
+                    return ChamferRect(r, CutOf(r, radius), true, true, true, true);
+                default:
+                    return RoundedRect(r, radius);
+            }
+        }
+
+        public static GraphicsPath IconPath(RectangleF r, float size)
+        {
+            switch (Theme.Shape)
+            {
+                case ThemeShape.Chamfer:
+                    return ChamferRect(r, size * 0.26f, true, false, true, false);
+                case ThemeShape.Pill:
+                    return RoundedRect(r, size * 0.34f);
+                case ThemeShape.Tube:
+                    return RoundedRect(r, size * 0.30f);
+                case ThemeShape.Oct:
+                    return ChamferRect(r, size * 0.27f, true, true, true, true);
+                default:
+                    return RoundedRect(r, size * 0.24f);
+            }
+        }
+
+        public static void Decorate(Graphics g, RectangleF r, float radius, Color accent, Color inner)
+        {
+            if (r.Height < 24f) return;
+            if (Theme.Shape == ThemeShape.Chamfer)
+            {
+                float cut = CutOf(r, radius);
+                using (Pen p = new Pen(Theme.Alpha(accent, 200), 2f))
+                {
+                    p.StartCap = LineCap.Round;
+                    p.EndCap = LineCap.Round;
+                    g.DrawLine(p, r.Left + 1.5f, r.Top + cut - 1f, r.Left + cut - 1f, r.Top + 1.5f);
+                    g.DrawLine(p, r.Right - cut + 1f, r.Bottom - 1.5f, r.Right - 1.5f, r.Bottom - cut + 1f);
+                }
+            }
+            else if (Theme.Shape == ThemeShape.Tube || Theme.Shape == ThemeShape.Oct)
+            {
+                float inset = 3f;
+                RectangleF innerRect = new RectangleF(r.X + inset, r.Y + inset, r.Width - inset * 2f, r.Height - inset * 2f);
+                if (innerRect.Width > 6f && innerRect.Height > 6f)
+                {
+                    using (GraphicsPath ip = ShapePath(innerRect, radius))
+                    using (Pen p = new Pen(inner, 1f)) g.DrawPath(p, ip);
+                }
+            }
+        }
+
         public static Icon CreateAppIcon(int size)
         {
             using (Bitmap bmp = new Bitmap(size, size))
@@ -66,9 +257,9 @@ namespace PcDeck
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.Clear(Color.Transparent);
                     RectangleF rect = new RectangleF(0, 0, size - 0.01f, size - 0.01f);
-                    using (GraphicsPath path = RoundedRect(rect, size * 0.24f))
+                    using (GraphicsPath path = IconPath(rect, size))
                     using (LinearGradientBrush brush = new LinearGradientBrush(new Rectangle(0, 0, size, size),
-                        Color.FromArgb(0x66, 0xD4, 0xFF), Color.FromArgb(0x2B, 0x7F, 0xD4), 45f))
+                        Theme.AccentLight, Theme.Accent2, 45f))
                     {
                         g.FillPath(brush, path);
                     }
@@ -149,6 +340,13 @@ namespace PcDeck
             base.OnEnabledChanged(e);
         }
 
+        public void RefreshTheme()
+        {
+            BackColor = Theme.Card;
+            Font = Theme.Mono(8.5f, FontStyle.Bold);
+            Invalidate();
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
@@ -164,8 +362,8 @@ namespace PcDeck
             }
             else if (Kind == MonoButtonKind.Accent)
             {
-                fill = hover ? Color.FromArgb(36, 106, 211, 255) : Color.FromArgb(22, 106, 211, 255);
-                border = Color.FromArgb(hover ? 160 : 96, 106, 211, 255);
+                fill = hover ? Theme.Alpha(Theme.Accent, 36) : Theme.Alpha(Theme.Accent, 22);
+                border = Theme.Alpha(Theme.Accent, hover ? 160 : 96);
                 text = Theme.Accent;
             }
             else if (Kind == MonoButtonKind.Danger)
@@ -180,10 +378,17 @@ namespace PcDeck
                 border = Theme.Line2;
                 text = hover ? Theme.Text : Theme.Text2;
             }
-            using (GraphicsPath path = IconFactory.RoundedRect(r, 11f))
+            using (GraphicsPath path = IconFactory.ShapePath(r, 11f))
             {
                 using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, path);
                 using (Pen p = new Pen(border, 1f)) g.DrawPath(p, path);
+            }
+            if (Enabled)
+            {
+                Color deco = Kind == MonoButtonKind.Danger ? Theme.Danger : Theme.Accent;
+                Color frame = Kind == MonoButtonKind.Accent ? Theme.Alpha(Theme.Accent, 110)
+                    : Kind == MonoButtonKind.Danger ? Theme.Alpha(Theme.Danger, 90) : Theme.Alpha(Theme.Accent, 70);
+                IconFactory.Decorate(g, r, 11f, deco, frame);
             }
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             using (SolidBrush tb = new SolidBrush(text))
@@ -211,7 +416,9 @@ namespace PcDeck
         private readonly DeckServer server;
         private readonly WebServer web;
         private readonly MainForm form;
-        private readonly Icon icon;
+        private Icon icon;
+        private readonly List<Icon> retiredIcons = new List<Icon>();
+        private List<ToolStripMenuItem> themeItems = new List<ToolStripMenuItem>();
         private NotifyIcon tray;
         private bool exiting;
         private bool balloonShown;
@@ -223,6 +430,7 @@ namespace PcDeck
         private UpdateInfo pendingUpdate;
         private bool updating;
         private bool updatePromptOpen;
+        private bool whatsNewShown;
         private ToolStripMenuItem askOnCloseItem;
 
         public TrayContext(ServerConfig cfg)
@@ -244,6 +452,7 @@ namespace PcDeck
             };
             form.FormClosing += OnFormClosing;
             form.UpdateRequested += delegate { BeginSelfUpdate(); };
+            form.ThemeSelected += delegate(string id) { SelectTheme(id); };
 
             try
             {
@@ -282,6 +491,22 @@ namespace PcDeck
                 menu.Items.Add("Перезапустить от администратора", null, delegate { RestartElevated(); });
             }
             menu.Items.Add("Проверить обновления", null, delegate { StartUpdateCheck(true); });
+            ToolStripMenuItem themeMenu = new ToolStripMenuItem("Тема");
+            themeMenu.ToolTipText = "Цветовая тема оформления PC Deck";
+            foreach (ThemePalette palette in Themes.All)
+            {
+                ToolStripMenuItem item = new ToolStripMenuItem(palette.Name);
+                item.Tag = palette.Id;
+                item.Checked = palette.Id == Themes.CurrentId;
+                item.Click += delegate(object sender, EventArgs e)
+                {
+                    ToolStripMenuItem clicked = sender as ToolStripMenuItem;
+                    if (clicked != null) SelectTheme(Convert.ToString(clicked.Tag));
+                };
+                themeMenu.DropDownItems.Add(item);
+                themeItems.Add(item);
+            }
+            menu.Items.Add(themeMenu);
             menu.Items.Add(new ToolStripSeparator());
             askOnCloseItem = new ToolStripMenuItem("Спрашивать при закрытии");
             askOnCloseItem.Checked = config.CloseAction == ServerConfig.CloseAsk;
@@ -298,9 +523,77 @@ namespace PcDeck
             tray.BalloonTipClicked += delegate { OnBalloonClick(); };
             tray.Visible = true;
 
+            form.Shown += delegate { ShowWhatsNewOnStartup(); };
             form.Show();
             form.Activate();
             StartUpdateChecks();
+        }
+
+        private void ShowWhatsNewOnStartup()
+        {
+            if (exiting) return;
+            string current = UpdateChecker.NormalizeTag(UpdateChecker.CurrentVersion);
+            string prev = UpdateChecker.NormalizeTag(config.LastVersion ?? "");
+            bool isUpdate = prev.Length > 0 ? !string.Equals(prev, current, StringComparison.OrdinalIgnoreCase) : config.ExistedBefore;
+
+            PendingNotes pending = WhatsNewStore.ReadPending();
+            if (pending != null) WhatsNewStore.ClearPending();
+
+            config.LastVersion = UpdateChecker.CurrentVersion;
+            try { config.Save(); } catch { }
+
+            if (pending != null && !string.IsNullOrEmpty(pending.Body) &&
+                string.Equals(UpdateChecker.NormalizeTag(pending.Version), current, StringComparison.OrdinalIgnoreCase))
+            {
+                ShowWhatsNew(pending.Version, pending.Body);
+                return;
+            }
+            if (!isUpdate) return;
+
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                UpdateInfo cur = null;
+                try { cur = UpdateChecker.CheckCurrent(); } catch { }
+                if (cur == null || !cur.Ok || string.IsNullOrEmpty(cur.Body)) return;
+                if (exiting || form.IsDisposed) return;
+                try
+                {
+                    form.BeginInvoke(new Action<string, string>(ShowWhatsNewIfRunning), cur.Version, cur.Body);
+                }
+                catch { }
+            });
+        }
+
+        private void ShowWhatsNewIfRunning(string version, string body)
+        {
+            if (exiting || form.IsDisposed) return;
+            ShowWhatsNew(version, body);
+        }
+
+        private void ShowWhatsNew(string version, string body)
+        {
+            if (exiting || whatsNewShown) return;
+            whatsNewShown = true;
+            try
+            {
+                using (WhatsNewDialog dlg = new WhatsNewDialog(version, body))
+                {
+                    dlg.Icon = icon;
+                    if (form.Visible)
+                    {
+                        if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
+                        dlg.ShowDialog(form);
+                    }
+                    else
+                    {
+                        dlg.StartPosition = FormStartPosition.CenterScreen;
+                        dlg.ShowDialog();
+                    }
+                }
+            }
+            catch
+            {
+            }
         }
 
         private void OnFormClosing(object sender, FormClosingEventArgs e)
@@ -368,6 +661,34 @@ namespace PcDeck
                 config.SetCloseAction(ServerConfig.CloseAsk);
             }
             if (askOnCloseItem != null) askOnCloseItem.Checked = config.CloseAction == ServerConfig.CloseAsk;
+        }
+
+        private void SelectTheme(string id)
+        {
+            if (exiting) return;
+            ThemePalette palette = Themes.Normalize(id);
+            if (palette.Id == Themes.CurrentId) return;
+            Themes.Apply(palette.Id);
+            config.Theme = palette.Id;
+            try { config.Save(); } catch { }
+            foreach (ToolStripMenuItem item in themeItems)
+            {
+                item.Checked = string.Equals(Convert.ToString(item.Tag), palette.Id, StringComparison.Ordinal);
+            }
+            try
+            {
+                Icon old = icon;
+                icon = IconFactory.CreateAppIcon(32);
+                if (old != null) retiredIcons.Add(old);
+                form.Icon = icon;
+                if (tray != null) tray.Icon = icon;
+            }
+            catch
+            {
+            }
+            form.RefreshThemeUi();
+            form.AppendLog("Тема изменена: " + palette.Name);
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate { server.BroadcastTheme(); });
         }
 
         private void StartUpdateChecks()
@@ -670,6 +991,8 @@ namespace PcDeck
                 if (server != null) server.Dispose();
                 if (tray != null) tray.Dispose();
                 if (icon != null) icon.Dispose();
+                foreach (Icon old in retiredIcons) { try { old.Dispose(); } catch { } }
+                retiredIcons.Clear();
             }
             base.Dispose(disposing);
         }
@@ -686,21 +1009,29 @@ namespace PcDeck
         private const int MarginX = 24;
         private const int CardW = 432;
         private const int ClientW = 480;
-        private const int ClientH = 764;
         private const int Card1Top = 76;
         private const int Card1H = 152;
-        private const int Card2Top = 240;
-        private const int Card2H = 168;
-        private const int ProgCaptionTop = 424;
-        private const int ProgTop = 444;
-        private const int ProgH = 140;
-        private const int LogCaptionTop = 600;
-        private const int LogTop = 620;
-        private const int LogH = 118;
         private const int UpdateTop = 82;
         private const int UpdateH = 42;
         private const int UpdateShift = 52;
         private const int QrSize = 132;
+        private const int AddBtnW = 224;
+        private const int RemoveBtnW = 176;
+
+        private int clientH = 764;
+        private int card2Top = 240;
+        private int card2H = 168;
+        private int progCaptionTop = 424;
+        private int progTop = 444;
+        private int progBtnTop = 94;
+        private int progH = 142;
+        private int logCaptionTop = 602;
+        private int logTop = 622;
+        private int logH = 118;
+        private int listItemH = 38;
+        private int listH = 78;
+        private int listNameH = 17;
+        private int listPathH = 16;
 
         private static readonly string[][] LedDigits = new string[][]
         {
@@ -735,6 +1066,7 @@ namespace PcDeck
         private Font fEmpty;
         private Font fEmoji;
         private Font fLog;
+        private Font fTheme;
 
         private MonoButton btnCopy;
         private Timer copyTimer;
@@ -742,10 +1074,13 @@ namespace PcDeck
         private MonoButton btnAddProgram;
         private MonoButton btnRemoveProgram;
         private TextBox txtLog;
+        private ContextMenuStrip themeMenu;
+        private bool themeHover;
         private Timer cursorTimer;
         private Timer backdropTimer;
         private ToolTip tips;
         private Bitmap backdropCache;
+        private string backdropCacheKey;
         private float animTime;
 
         private string ipText = "IP не определён";
@@ -766,6 +1101,7 @@ namespace PcDeck
 
         public event Action ProgramsChanged;
         public event Action UpdateRequested;
+        public event Action<string> ThemeSelected;
 
         public MainForm(ServerConfig cfg)
         {
@@ -776,30 +1112,16 @@ namespace PcDeck
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
 
             Text = "PC Deck Server";
-            ClientSize = new Size(ClientW, ClientH);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Theme.Bg;
             ForeColor = Theme.Text;
-            Font = Theme.Mono(9f, FontStyle.Regular);
+            Font = Own(Theme.Mono(9f, FontStyle.Regular));
             DoubleBuffered = true;
             SetStyle(ControlStyles.UserPaint, true);
-
-            fCaption = Own(Theme.Mono(8.25f, FontStyle.Bold));
-            fSub = Own(Theme.Mono(8.25f, FontStyle.Regular));
-            fStatus = Own(Theme.Mono(8.75f, FontStyle.Bold));
-            fDevices = Own(Theme.Mono(8.25f, FontStyle.Regular));
-            fIp = Own(Theme.Mono(10f, FontStyle.Bold));
-            fWeb = Own(Theme.Mono(9.25f, FontStyle.Bold));
-            fHintNum = Own(Theme.Mono(8.25f, FontStyle.Bold));
-            fHint = Own(Theme.Mono(8.25f, FontStyle.Regular));
-            fBanner = Own(Theme.Mono(9f, FontStyle.Bold));
-            fName = Own(Theme.Mono(9.75f, FontStyle.Bold));
-            fPath = Own(Theme.Mono(8f, FontStyle.Regular));
-            fEmpty = Own(Theme.Mono(9f, FontStyle.Regular));
-            fEmoji = Own(new Font("Segoe UI Emoji", 12f));
-            fLog = Own(Theme.Mono(9f, FontStyle.Regular));
+            BuildFonts();
+            RecomputeLayout();
 
             List<string> ips = NetInfo.GetLocalIPv4();
             if (ips.Count > 0) ipText = ips[0] + ":" + config.Port;
@@ -811,12 +1133,12 @@ namespace PcDeck
             Controls.Add(btnCopy);
 
             listPrograms = new BufferedListBox();
-            listPrograms.Size = new Size(412, 78);
+            listPrograms.Size = new Size(412, listH);
             listPrograms.BackColor = Theme.Card;
             listPrograms.ForeColor = Theme.Text;
             listPrograms.BorderStyle = BorderStyle.None;
             listPrograms.DrawMode = DrawMode.OwnerDrawFixed;
-            listPrograms.ItemHeight = 38;
+            listPrograms.ItemHeight = listItemH;
             listPrograms.IntegralHeight = false;
             listPrograms.HorizontalScrollbar = false;
             listPrograms.TabStop = false;
@@ -827,13 +1149,13 @@ namespace PcDeck
 
             btnAddProgram = new MonoButton(MonoButtonKind.Accent);
             btnAddProgram.Text = "+  ДОБАВИТЬ ПРОГРАММУ…";
-            btnAddProgram.Size = new Size(214, 36);
+            btnAddProgram.Size = new Size(AddBtnW, 36);
             btnAddProgram.Click += delegate { AddProgramsFromDialog(); };
             Controls.Add(btnAddProgram);
 
             btnRemoveProgram = new MonoButton(MonoButtonKind.Danger);
             btnRemoveProgram.Text = "УДАЛИТЬ";
-            btnRemoveProgram.Size = new Size(182, 36);
+            btnRemoveProgram.Size = new Size(RemoveBtnW, 36);
             btnRemoveProgram.Enabled = false;
             btnRemoveProgram.Click += delegate { RemoveSelectedProgram(); };
             Controls.Add(btnRemoveProgram);
@@ -845,7 +1167,7 @@ namespace PcDeck
             txtLog.BackColor = Theme.LogBg;
             txtLog.ForeColor = Theme.LogText;
             txtLog.Font = fLog;
-            txtLog.Size = new Size(408, 98);
+            txtLog.Size = new Size(408, logH - 20);
             txtLog.TabStop = false;
             txtLog.ScrollBars = ScrollBars.Vertical;
             txtLog.WordWrap = true;
@@ -859,7 +1181,7 @@ namespace PcDeck
             tip.SetToolTip(listPrograms, "Кнопки, добавленные на компьютере. На телефоне они запускают выбранные программы.");
             tip.SetToolTip(txtLog, "Журнал сервера");
 
-            LayoutControls();
+            ApplyLayoutMetrics();
 
             copyTimer = new Timer();
             copyTimer.Interval = 1500;
@@ -899,6 +1221,131 @@ namespace PcDeck
             return f;
         }
 
+        private void BuildFonts()
+        {
+            fCaption = Own(Theme.Mono(8.25f, FontStyle.Bold));
+            fSub = Own(Theme.Mono(8.25f, FontStyle.Regular));
+            fStatus = Own(Theme.Mono(8.75f, FontStyle.Bold));
+            fDevices = Own(Theme.Mono(8.25f, FontStyle.Regular));
+            fIp = Own(Theme.Mono(10f, FontStyle.Bold));
+            fWeb = Own(Theme.Mono(9.25f, FontStyle.Bold));
+            fHintNum = Own(Theme.Mono(8.25f, FontStyle.Bold));
+            fHint = Own(Theme.Mono(8.25f, FontStyle.Regular));
+            fBanner = Own(Theme.Mono(9f, FontStyle.Bold));
+            fName = Own(Theme.Mono(9.75f, FontStyle.Bold));
+            fPath = Own(Theme.Mono(8f, FontStyle.Regular));
+            fEmpty = Own(Theme.Mono(9f, FontStyle.Regular));
+            fEmoji = Own(new Font("Segoe UI Emoji", 12f));
+            fLog = Own(Theme.Mono(9f, FontStyle.Regular));
+            fTheme = Own(Theme.Mono(8f, FontStyle.Bold));
+        }
+
+        private static float LineHeight(Graphics g, Font f)
+        {
+            using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
+            {
+                sf.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces | StringFormatFlags.NoWrap;
+                return g.MeasureString("АйДдЁёЙ", f, 1000, sf).Height;
+            }
+        }
+
+        private class InfoLayout
+        {
+            public float PadL, PadT, MinHeight;
+            public float Cap1Y, IpY, Cap2Y, WebY, DividerY, HintsY, HintPitch, NumIndent, NumShift, ColRight, QrX, QrY;
+        }
+
+        private InfoLayout MeasureInfoCard(Graphics g, Rectangle rect)
+        {
+            InfoLayout L = new InfoLayout();
+            float capH = LineHeight(g, fCaption);
+            float ipH = LineHeight(g, fIp);
+            float webH = LineHeight(g, fWeb);
+            float hintH = LineHeight(g, fHint);
+            float numH = LineHeight(g, fHintNum);
+            float numW = TrackedWidth(g, "01", fHintNum, 1.0f);
+            bool cut = Theme.Shape == ThemeShape.Chamfer || Theme.Shape == ThemeShape.Oct;
+            float padL = cut ? 24f : 22f;
+            float padR = 20f;
+            float padT = cut ? 18f : 16f;
+            float padB = 15f;
+            L.PadL = padL;
+            L.PadT = padT;
+            L.QrX = rect.Right - padR - QrSize;
+            L.ColRight = L.QrX - 12f;
+            L.NumIndent = numW + 6f;
+            L.NumShift = (hintH - numH) / 2f;
+            float y = rect.Y + padT;
+            L.Cap1Y = y; y += capH + 1.5f;
+            L.IpY = y; y += ipH + 9f;
+            L.Cap2Y = y; y += capH + 1.5f;
+            L.WebY = y; y += webH + 6f;
+            L.DividerY = y; y += 8f;
+            L.HintsY = y;
+            L.HintPitch = hintH + 4.5f;
+            float hintsBottom = L.HintsY + 3f * L.HintPitch + hintH;
+            L.MinHeight = hintsBottom - rect.Y + padB;
+            L.QrY = rect.Y + padT;
+            if (rect.Height > 0)
+            {
+                float centered = rect.Y + (rect.Height - QrSize) / 2f;
+                if (centered > L.QrY) L.QrY = centered;
+            }
+            return L;
+        }
+
+        private void RecomputeLayout()
+        {
+            using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
+            {
+                card2Top = Card1Top + Card1H + 12;
+                InfoLayout info = MeasureInfoCard(g, new Rectangle(MarginX, card2Top, CardW, 0));
+                card2H = (int)Math.Ceiling(info.MinHeight);
+
+                listNameH = TextRenderer.MeasureText("АйДд", fName, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding).Height;
+                listPathH = TextRenderer.MeasureText("АйДд", fPath, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding).Height;
+                if (listNameH < 12) listNameH = 12;
+                if (listPathH < 12) listPathH = 12;
+                listItemH = Math.Max(38, 3 + listNameH + listPathH + 3);
+                listH = listItemH * 2 + 2;
+
+                progCaptionTop = card2Top + card2H + 16;
+                progTop = progCaptionTop + 20;
+                progBtnTop = 8 + listH + 7;
+                progH = progBtnTop + 36 + 12;
+
+                logCaptionTop = progTop + progH + 16;
+                logTop = logCaptionTop + 20;
+                logH = 118;
+                clientH = logTop + logH + 26;
+            }
+        }
+
+        private void ApplyLayoutMetrics()
+        {
+            if (listPrograms != null)
+            {
+                listPrograms.ItemHeight = listItemH;
+                listPrograms.Size = new Size(412, listH);
+            }
+            if (btnAddProgram != null) btnAddProgram.Size = new Size(AddBtnW, 36);
+            if (btnRemoveProgram != null) btnRemoveProgram.Size = new Size(RemoveBtnW, 36);
+            if (txtLog != null) txtLog.Size = new Size(408, logH - 20);
+            LayoutControls();
+            int h = clientH + contentShift;
+            if (ClientSize.Width != ClientW || ClientSize.Height != h) ClientSize = new Size(ClientW, h);
+        }
+
+        private static Color CaptionColor
+        {
+            get { return MixColor(Theme.Muted, Theme.Text2, 0.6f); }
+        }
+
+        private static Color HintColor
+        {
+            get { return MixColor(Theme.Text2, Theme.Text, 0.45f); }
+        }
+
         private Rectangle UpdateBannerRect
         {
             get { return new Rectangle(MarginX, UpdateTop, CardW, UpdateH); }
@@ -928,6 +1375,7 @@ namespace PcDeck
                 if (cursorTimer != null) { try { cursorTimer.Stop(); cursorTimer.Dispose(); } catch { } }
                 if (copyTimer != null) { try { copyTimer.Stop(); copyTimer.Dispose(); } catch { } }
                 if (tips != null) { try { tips.Dispose(); } catch { } }
+                if (themeMenu != null) { try { themeMenu.Dispose(); } catch { } themeMenu = null; }
                 if (backdropCache != null) { try { backdropCache.Dispose(); } catch { } backdropCache = null; }
                 if (qrBitmap != null) { try { qrBitmap.Dispose(); } catch { } qrBitmap = null; }
                 foreach (Font f in ownedFonts) { try { f.Dispose(); } catch { } }
@@ -940,10 +1388,10 @@ namespace PcDeck
         {
             int dy = contentShift;
             if (btnCopy != null) btnCopy.Location = new Point(MarginX + 296, Card1Top + 58 + dy);
-            if (listPrograms != null) listPrograms.Location = new Point(MarginX + 10, ProgTop + 8 + dy);
-            if (btnAddProgram != null) btnAddProgram.Location = new Point(MarginX + 12, ProgTop + 92 + dy);
-            if (btnRemoveProgram != null) btnRemoveProgram.Location = new Point(MarginX + 238, ProgTop + 92 + dy);
-            if (txtLog != null) txtLog.Location = new Point(MarginX + 12, LogTop + 10 + dy);
+            if (listPrograms != null) listPrograms.Location = new Point(MarginX + 10, progTop + 8 + dy);
+            if (btnAddProgram != null) btnAddProgram.Location = new Point(MarginX + 12, progTop + progBtnTop + dy);
+            if (btnRemoveProgram != null) btnRemoveProgram.Location = new Point(MarginX + 12 + AddBtnW + 8, progTop + progBtnTop + dy);
+            if (txtLog != null) txtLog.Location = new Point(MarginX + 12, logTop + 10 + dy);
         }
 
         // ---------- painting helpers ----------
@@ -965,21 +1413,35 @@ namespace PcDeck
 
         private const int DotLevels = 40;
 
-        private static readonly SolidBrush[] DotBrushes = CreateDotBrushes();
+        private static SolidBrush[] DotBrushes = CreateDotBrushes();
 
         private static SolidBrush[] CreateDotBrushes()
         {
+            int baseR = Theme.Accent.R + (int)Math.Round((255 - Theme.Accent.R) * 0.3);
+            int baseG = Theme.Accent.G + (int)Math.Round((255 - Theme.Accent.G) * 0.3);
+            int baseB = Theme.Accent.B + (int)Math.Round((255 - Theme.Accent.B) * 0.3);
             SolidBrush[] arr = new SolidBrush[DotLevels];
             for (int i = 0; i < DotLevels; i++)
             {
                 float v = i / (float)(DotLevels - 1);
                 float mix = v * v;
                 int alpha = (int)Math.Round(13 + 122 * Math.Pow(v, 0.85));
-                int r = (int)Math.Round(255 - 115 * mix);
-                int gr = (int)Math.Round(255 - 35 * mix);
-                arr[i] = new SolidBrush(Color.FromArgb(Math.Min(255, alpha), r, gr, 255));
+                int r = (int)Math.Round(255 - (255 - baseR) * mix);
+                int gr = (int)Math.Round(255 - (255 - baseG) * mix);
+                int b = (int)Math.Round(255 - (255 - baseB) * mix);
+                arr[i] = new SolidBrush(Color.FromArgb(Math.Min(255, alpha), r, gr, b));
             }
             return arr;
+        }
+
+        private static void RebuildDotBrushes()
+        {
+            SolidBrush[] old = DotBrushes;
+            DotBrushes = CreateDotBrushes();
+            if (old != null)
+            {
+                foreach (SolidBrush b in old) { try { b.Dispose(); } catch { } }
+            }
         }
 
         private static float DotPhase(int gx, int gy)
@@ -990,19 +1452,126 @@ namespace PcDeck
             return (hsh & 1023u) * (6.2831853f / 1024f);
         }
 
+        private static float Hash(int n)
+        {
+            uint hsh = unchecked((uint)(n * 374761393));
+            hsh = (hsh ^ (hsh >> 13)) * 1274126177u;
+            hsh ^= hsh >> 16;
+            return (hsh & 0xFFFFu) / 65535f;
+        }
+
+        private static Color MixColor(Color a, Color b, float k)
+        {
+            if (k <= 0f) return a;
+            if (k >= 1f) return b;
+            return Color.FromArgb(
+                (int)Math.Round(a.A + (b.A - a.A) * k),
+                (int)Math.Round(a.R + (b.R - a.R) * k),
+                (int)Math.Round(a.G + (b.G - a.G) * k),
+                (int)Math.Round(a.B + (b.B - a.B) * k));
+        }
+
         private void EnsureBackdropCache(int w, int h)
         {
-            if (backdropCache != null && backdropCache.Width == w && backdropCache.Height == h) return;
+            string key = Themes.CurrentId + "|" + Theme.Backdrop;
+            if (backdropCache != null && backdropCache.Width == w && backdropCache.Height == h && backdropCacheKey == key) return;
             if (backdropCache != null) { try { backdropCache.Dispose(); } catch { } backdropCache = null; }
+            backdropCacheKey = key;
             Bitmap bmp = new Bitmap(Math.Max(1, w), Math.Max(1, h), System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
             using (Graphics bg = Graphics.FromImage(bmp))
             {
                 bg.Clear(Theme.Bg);
                 bg.SmoothingMode = SmoothingMode.AntiAlias;
-                DrawGlow(bg, new RectangleF(w * 0.82f - 320f, -230f, 640f, 480f), Color.FromArgb(46, 52, 150, 255));
-                DrawGlow(bg, new RectangleF(-190f, -170f, 440f, 380f), Color.FromArgb(18, 52, 150, 255));
+                switch (Theme.Backdrop)
+                {
+                    case BackdropKind.Scan:
+                        DrawScanBackdropStatic(bg, w, h);
+                        break;
+                    case BackdropKind.Crt:
+                        DrawCrtBackdropStatic(bg, w, h);
+                        break;
+                    case BackdropKind.Grid:
+                        DrawGridBackdropStatic(bg, w, h);
+                        break;
+                    case BackdropKind.Embers:
+                        DrawEmbersBackdropStatic(bg, w, h);
+                        break;
+                    default:
+                        DrawGlow(bg, new RectangleF(w * 0.82f - 320f, -230f, 640f, 480f), Theme.Alpha(Theme.Glow, 46));
+                        DrawGlow(bg, new RectangleF(-190f, -170f, 440f, 380f), Theme.Alpha(Theme.Glow, 18));
+                        break;
+                }
             }
             backdropCache = bmp;
+        }
+
+        private static void DrawScanBackdropStatic(Graphics g, int w, int h)
+        {
+            using (Pen grid = new Pen(Color.FromArgb(9, 255, 255, 255), 1f))
+            {
+                for (int x = 0; x < w; x += 24) g.DrawLine(grid, x, 0, x, h);
+                for (int y = 0; y < h; y += 24) g.DrawLine(grid, 0, y, w, y);
+            }
+            using (Pen mark = new Pen(Theme.Alpha(Theme.Accent, 58), 1f))
+            {
+                for (int y = 96; y < h; y += 96)
+                {
+                    for (int x = 96; x < w; x += 96)
+                    {
+                        g.DrawLine(mark, x - 5, y, x + 5, y);
+                        g.DrawLine(mark, x, y - 5, x, y + 5);
+                    }
+                }
+            }
+        }
+
+        private static void DrawCrtBackdropStatic(Graphics g, int w, int h)
+        {
+            DrawGlow(g, new RectangleF(w * 0.5f - 330f, h * 0.5f - 260f, 660f, 520f), Theme.Alpha(Theme.Glow, 26));
+            using (SolidBrush line = new SolidBrush(Color.FromArgb(70, 0, 0, 0)))
+            {
+                for (int y = 0; y < h; y += 3) g.FillRectangle(line, 0, y, w, 1);
+            }
+            int ev = Math.Min(140, Math.Max(40, h / 5));
+            int eh = Math.Min(120, Math.Max(36, w / 4));
+            using (LinearGradientBrush lg = new LinearGradientBrush(new Rectangle(0, 0, w, ev), Color.FromArgb(110, 0, 0, 0), Color.FromArgb(0, 0, 0, 0), LinearGradientMode.Vertical))
+                g.FillRectangle(lg, 0, 0, w, ev);
+            using (LinearGradientBrush lg = new LinearGradientBrush(new Rectangle(0, h - ev, w, ev), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(110, 0, 0, 0), LinearGradientMode.Vertical))
+                g.FillRectangle(lg, 0, h - ev, w, ev);
+            using (LinearGradientBrush lg = new LinearGradientBrush(new Rectangle(0, 0, eh, h), Color.FromArgb(90, 0, 0, 0), Color.FromArgb(0, 0, 0, 0), LinearGradientMode.Horizontal))
+                g.FillRectangle(lg, 0, 0, eh, h);
+            using (LinearGradientBrush lg = new LinearGradientBrush(new Rectangle(w - eh, 0, eh, h), Color.FromArgb(0, 0, 0, 0), Color.FromArgb(90, 0, 0, 0), LinearGradientMode.Horizontal))
+                g.FillRectangle(lg, w - eh, 0, eh, h);
+        }
+
+        private static void DrawGridBackdropStatic(Graphics g, int w, int h)
+        {
+            float hy = h * 0.40f;
+            float depth = h - hy;
+            DrawGlow(g, new RectangleF(w * 0.5f - w * 0.65f, hy - h * 0.20f, w * 1.3f, h * 0.42f), Theme.Alpha(Theme.Glow, 60));
+            if (depth > 1f)
+            {
+                using (LinearGradientBrush lg = new LinearGradientBrush(new Rectangle(0, (int)hy, w, (int)depth), Theme.Alpha(Theme.Accent, 18), Theme.Alpha(Theme.Accent, 0), LinearGradientMode.Vertical))
+                    g.FillRectangle(lg, 0, hy, w, depth);
+            }
+            // static star dust above horizon
+            for (int i = 0; i < 90; i++)
+            {
+                float sx = Hash(i * 7 + 1) * w;
+                float sy = Hash(i * 7 + 2) * hy * 0.94f;
+                float sr = 0.5f + Hash(i * 7 + 3) * 0.9f;
+                int sa = 28 + (int)(Hash(i * 7 + 4) * 56f);
+                using (SolidBrush sb = new SolidBrush(Color.FromArgb(sa, 255, 255, 255)))
+                    g.FillEllipse(sb, sx - sr, sy - sr, sr * 2f, sr * 2f);
+            }
+            using (Pen hp = new Pen(Theme.Alpha(Theme.Accent, 150), 1.6f))
+                g.DrawLine(hp, 0, hy, w, hy);
+        }
+
+        private static void DrawEmbersBackdropStatic(Graphics g, int w, int h)
+        {
+            DrawGlow(g, new RectangleF(w * 0.5f - 300f, h - 170f, 600f, 340f), Theme.Alpha(Theme.Glow, 46));
+            DrawGlow(g, new RectangleF(w * 0.72f - 220f, -190f, 440f, 360f), Theme.Alpha(Theme.Glow, 22));
         }
 
         private void DrawBackdrop(Graphics g, int w, int h, float t)
@@ -1010,42 +1579,210 @@ namespace PcDeck
             EnsureBackdropCache(w, h);
             g.DrawImageUnscaled(backdropCache, 0, 0);
             SmoothingMode old = g.SmoothingMode;
-            g.SmoothingMode = SmoothingMode.None;
-            for (int gy = 0, y = 9; y < h; y += 18, gy++)
+            switch (Theme.Backdrop)
             {
-                for (int gx = 0, x = 9; x < w; x += 18, gx++)
-                {
-                    float wa = (float)Math.Sin((x + y * 0.62f) * 0.054f - t * 1.15f);
-                    float wb = (float)Math.Sin((x * 0.78f - y) * 0.047f + t * 0.85f);
-                    float a = wa > 0f ? wa : 0f;
-                    float b = wb > 0f ? wb : 0f;
-                    float ca = a * a; ca *= ca; ca *= a;
-                    float cb = b * b; cb *= cb; cb *= cb;
-                    float tw = (float)Math.Sin(t * 2.1f + DotPhase(gx, gy));
-                    float sp = tw > 0f ? tw : 0f; sp *= sp; sp *= sp; sp *= sp;
-                    float breath = 0.5f + 0.5f * (float)Math.Sin(y * 0.05f + x * 0.012f + t * 0.5f);
-                    float v = 0.80f * ca + 0.55f * cb + 0.66f * sp + 0.07f * breath;
-                    if (v > 1f) v = 1f;
-                    int li = (int)(v * (DotLevels - 1) + 0.5f);
-                    if (li > 22)
+                case BackdropKind.Scan:
+                    DrawScanBackdropDynamic(g, w, h, t);
+                    break;
+                case BackdropKind.Crt:
+                    DrawCrtBackdropDynamic(g, w, h, t);
+                    break;
+                case BackdropKind.Grid:
+                    DrawGridBackdropDynamic(g, w, h, t);
+                    break;
+                case BackdropKind.Embers:
+                    DrawEmbersBackdropDynamic(g, w, h, t);
+                    break;
+                default:
+                    g.SmoothingMode = SmoothingMode.None;
+                    for (int gy = 0, y = 9; y < h; y += 18, gy++)
                     {
-                        g.FillRectangle(DotBrushes[6], x - 1, y - 1, 3, 3);
-                        g.FillRectangle(DotBrushes[li], x, y, 1, 1);
+                        for (int gx = 0, x = 9; x < w; x += 18, gx++)
+                        {
+                            float wa = (float)Math.Sin((x + y * 0.62f) * 0.054f - t * 1.15f);
+                            float wb = (float)Math.Sin((x * 0.78f - y) * 0.047f + t * 0.85f);
+                            float a = wa > 0f ? wa : 0f;
+                            float b = wb > 0f ? wb : 0f;
+                            float ca = a * a; ca *= ca; ca *= a;
+                            float cb = b * b; cb *= cb; cb *= cb;
+                            float tw = (float)Math.Sin(t * 2.1f + DotPhase(gx, gy));
+                            float sp = tw > 0f ? tw : 0f; sp *= sp; sp *= sp; sp *= sp;
+                            float breath = 0.5f + 0.5f * (float)Math.Sin(y * 0.05f + x * 0.012f + t * 0.5f);
+                            float v = 0.80f * ca + 0.55f * cb + 0.66f * sp + 0.07f * breath;
+                            if (v > 1f) v = 1f;
+                            int li = (int)(v * (DotLevels - 1) + 0.5f);
+                            if (li > 22)
+                            {
+                                g.FillRectangle(DotBrushes[6], x - 1, y - 1, 3, 3);
+                                g.FillRectangle(DotBrushes[li], x, y, 1, 1);
+                            }
+                            else
+                            {
+                                g.FillRectangle(DotBrushes[li], x, y, 1, 1);
+                            }
+                        }
                     }
-                    else
+                    break;
+            }
+            g.SmoothingMode = old;
+        }
+
+        private static void DrawScanBackdropDynamic(Graphics g, int w, int h, float t)
+        {
+            g.SmoothingMode = SmoothingMode.None;
+            float period = 3.4f;
+            float phase = (t / period) % 1f;
+            if (phase < 0f) phase += 1f;
+            float yb = phase * (h + 180f) - 90f;
+            int trailH = 96;
+            Rectangle trail = new Rectangle(0, (int)Math.Round(yb) - trailH, w, trailH);
+            if (trail.Bottom > 0 && trail.Y < h)
+            {
+                using (LinearGradientBrush lg = new LinearGradientBrush(trail, Theme.Alpha(Theme.Accent, 0), Theme.Alpha(Theme.Accent, 30), LinearGradientMode.Vertical))
+                    g.FillRectangle(lg, trail);
+            }
+            int yi = (int)Math.Round(yb);
+            using (SolidBrush lead = new SolidBrush(Theme.Alpha(Theme.Accent, 150)))
+                g.FillRectangle(lead, 0, yi, w, 3);
+            using (SolidBrush thin = new SolidBrush(Theme.Alpha(Theme.Accent, 60)))
+                g.FillRectangle(thin, 0, yi - 14, w, 1);
+            int cols = w / 24;
+            int rows = h / 24 + 1;
+            using (SolidBrush db = new SolidBrush(Theme.Accent))
+            {
+                for (int gy = 0; gy < rows; gy++)
+                {
+                    for (int gx = 0; gx < cols; gx++)
                     {
-                        g.FillRectangle(DotBrushes[li], x, y, 1, 1);
+                        float r = Hash(gx * 131 + gy * 977 + 17);
+                        if (r >= 0.045f) continue;
+                        float blink = (float)Math.Sin(t * (1.4f + r * 40f) + r * 91f);
+                        if (blink <= 0.35f) continue;
+                        int ba = (int)(40f + 110f * blink);
+                        if (ba > 255) ba = 255;
+                        db.Color = Theme.Alpha(Theme.Accent, ba);
+                        g.FillRectangle(db, gx * 24 + 9, gy * 24 + 9, 6, 6);
                     }
                 }
             }
-            g.SmoothingMode = old;
+        }
+
+        private static void DrawCrtBackdropDynamic(Graphics g, int w, int h, float t)
+        {
+            g.SmoothingMode = SmoothingMode.None;
+            float period = 6.8f;
+            float phase = (t / period) % 1f;
+            if (phase < 0f) phase += 1f;
+            float yd = phase * (h + 260f) - 130f;
+            int bandH = 140;
+            Rectangle band = new Rectangle(0, (int)Math.Round(yd) - bandH / 2, w, bandH);
+            if (band.Bottom > 0 && band.Y < h)
+            {
+                using (LinearGradientBrush lg = new LinearGradientBrush(band, Theme.Alpha(Theme.Accent, 0), Theme.Alpha(Theme.Accent, 0), LinearGradientMode.Vertical))
+                {
+                    ColorBlend blend = new ColorBlend(3);
+                    blend.Colors = new Color[]
+                    {
+                        Theme.Alpha(Theme.Accent, 0),
+                        Theme.Alpha(Theme.Accent, 22),
+                        Theme.Alpha(Theme.Accent, 0)
+                    };
+                    blend.Positions = new float[] { 0f, 0.5f, 1f };
+                    lg.InterpolationColors = blend;
+                    g.FillRectangle(lg, band);
+                }
+            }
+            using (Pen cl = new Pen(Theme.Alpha(Theme.Accent, 45), 1f))
+                g.DrawLine(cl, 0, yd, w, yd);
+            float fl = (float)(Math.Sin(t * 29f) * Math.Sin(t * 11.3f));
+            if (fl > 0.86f)
+            {
+                using (SolidBrush fb = new SolidBrush(Theme.Alpha(Theme.Bright, 10)))
+                    g.FillRectangle(fb, 0, 0, w, h);
+            }
+        }
+
+        private static void DrawGridBackdropDynamic(Graphics g, int w, int h, float t)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float hy = h * 0.40f;
+            float depth = h - hy;
+            float cx = w * 0.5f;
+            using (SolidBrush sb = new SolidBrush(Color.White))
+            {
+                for (int i = 0; i < 16; i++)
+                {
+                    float sx = Hash(i * 11 + 3) * w;
+                    float sy = Hash(i * 11 + 7) * hy * 0.9f;
+                    float ph = Hash(i * 11 + 5) * 6.2831853f;
+                    float tw = 0.5f + 0.5f * (float)Math.Sin(t * (1.2f + Hash(i * 11 + 9) * 2.2f) + ph);
+                    tw *= tw;
+                    int sa = (int)(170f * tw);
+                    if (sa < 8) continue;
+                    sb.Color = Color.FromArgb(sa, 255, 255, 255);
+                    float r = 0.8f + Hash(i * 11 + 1) * 1.0f;
+                    g.FillEllipse(sb, sx - r, sy - r, r * 2f, r * 2f);
+                }
+            }
+            for (int i = 0; i < 16; i++)
+            {
+                float d = ((i / 16f) + t * 0.16f) % 1f;
+                if (d < 0f) d += 1f;
+                float y = hy + depth * (float)Math.Pow(d, 2.15);
+                int la = (int)Math.Round(22f + 120f * d);
+                if (la > 255) la = 255;
+                using (Pen p = new Pen(Theme.Alpha(Theme.Accent, la), 1f))
+                    g.DrawLine(p, 0, y, w, y);
+            }
+            using (Pen vp = new Pen(Theme.Alpha(Theme.Accent, 74), 1f))
+            {
+                for (int k = -14; k <= 14; k++)
+                {
+                    float xb = cx + k * 54f;
+                    float xt = cx + (xb - cx) * 0.08f;
+                    g.DrawLine(vp, xt, hy, xb, h);
+                }
+            }
+        }
+
+        private static void DrawEmbersBackdropDynamic(Graphics g, int w, int h, float t)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (SolidBrush halo = new SolidBrush(Theme.Accent))
+            using (SolidBrush cb = new SolidBrush(Theme.Accent))
+            {
+                for (int i = 0; i < 56; i++)
+                {
+                    float h1 = Hash(i * 5 + 1);
+                    float h2 = Hash(i * 5 + 2);
+                    float h3 = Hash(i * 5 + 3);
+                    float h4 = Hash(i * 5 + 4);
+                    float speed = 0.055f + 0.09f * h3;
+                    float rise = (t * speed + h1) % 1f;
+                    if (rise < 0f) rise += 1f;
+                    float y = h + 12f - rise * (h + 36f);
+                    float x = h1 * w + (float)Math.Sin(t * (0.5f + h2 * 0.9f) + h4 * 6.2831853f) * (8f + 26f * h2) + rise * (h3 - 0.5f) * 60f;
+                    float size = 1.1f + 2.4f * h2 * (0.35f + 0.65f * rise);
+                    float fade = (float)Math.Sin(Math.PI * rise);
+                    if (fade < 0f) fade = 0f;
+                    int alpha = (int)Math.Round(200f * fade * (0.35f + 0.65f * h4));
+                    if (alpha < 4) continue;
+                    if (alpha > 255) alpha = 255;
+                    float hs = size * 2.6f;
+                    halo.Color = Theme.Alpha(Theme.Accent, alpha / 5);
+                    g.FillEllipse(halo, x - hs * 0.5f, y - hs * 0.5f, hs, hs);
+                    cb.Color = Theme.Alpha(MixColor(Theme.Accent, Theme.Bright, h4 * 0.7f), alpha);
+                    g.FillEllipse(cb, x - size * 0.5f, y - size * 0.5f, size, size);
+                }
+            }
         }
 
         private static void DrawCard(Graphics g, Rectangle rect, float radius, int glowAlpha, Color fill)
         {
             SmoothingMode old = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath path = IconFactory.RoundedRect(new RectangleF(rect.X + 0.5f, rect.Y + 0.5f, rect.Width - 1f, rect.Height - 1f), radius))
+            RectangleF rf = new RectangleF(rect.X + 0.5f, rect.Y + 0.5f, rect.Width - 1f, rect.Height - 1f);
+            using (GraphicsPath path = IconFactory.ShapePath(rf, radius))
             {
                 using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, path);
                 if (glowAlpha > 0)
@@ -1053,7 +1790,7 @@ namespace PcDeck
                     Region oldClip = g.Clip;
                     g.SetClip(path, CombineMode.Intersect);
                     Rectangle glowRect = new Rectangle(rect.X, rect.Y, rect.Width, 110);
-                    using (LinearGradientBrush lg = new LinearGradientBrush(glowRect, Color.FromArgb(glowAlpha, 106, 211, 255), Color.FromArgb(0, 106, 211, 255), LinearGradientMode.Vertical))
+                    using (LinearGradientBrush lg = new LinearGradientBrush(glowRect, Theme.Alpha(Theme.Accent, glowAlpha), Theme.Alpha(Theme.Accent, 0), LinearGradientMode.Vertical))
                     {
                         g.FillRectangle(lg, glowRect);
                     }
@@ -1061,6 +1798,7 @@ namespace PcDeck
                 }
                 using (Pen p = new Pen(Theme.Line, 1f)) g.DrawPath(p, path);
             }
+            IconFactory.Decorate(g, rf, radius, Theme.Accent, Theme.Alpha(Theme.Accent, 70));
             g.SmoothingMode = old;
         }
 
@@ -1075,6 +1813,15 @@ namespace PcDeck
                     total += g.MeasureString(text.Substring(i, 1), font, 1000, sf).Width + tracking;
                 }
                 return text.Length > 0 ? total - tracking : 0f;
+            }
+        }
+
+        private static float PlainWidth(Graphics g, string text, Font font)
+        {
+            using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
+            {
+                sf.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces | StringFormatFlags.NoWrap;
+                return g.MeasureString(text, font, 1000, sf).Width;
             }
         }
 
@@ -1148,7 +1895,7 @@ namespace PcDeck
                         if (pat[r][c] != '1') continue;
                         float cx = dx + c * pitch + pitch / 2f;
                         float cy = y + r * pitch + pitch / 2f;
-                        using (SolidBrush glow = new SolidBrush(Color.FromArgb(20, 130, 200, 255)))
+                        using (SolidBrush glow = new SolidBrush(Theme.Alpha(Theme.Accent, 20)))
                         {
                             g.FillEllipse(glow, cx - 4.4f, cy - 4.4f, 8.8f, 8.8f);
                         }
@@ -1162,7 +1909,7 @@ namespace PcDeck
                 float dx = x + i * (digitW + gap);
                 string[] pat = LedDigits[ch - '0'];
                 using (SolidBrush ghost = new SolidBrush(Color.FromArgb(28, 255, 255, 255)))
-                using (SolidBrush bright = new SolidBrush(Color.FromArgb(246, 250, 255)))
+                using (SolidBrush bright = new SolidBrush(Theme.Bright))
                 {
                     for (int r = 0; r < 7; r++)
                     {
@@ -1208,6 +1955,7 @@ namespace PcDeck
                 g.SmoothingMode = old;
             }
             DrawTracked(g, "ПУЛЬТ УПРАВЛЕНИЯ КОМПЬЮТЕРОМ С ТЕЛЕФОНА", fSub, Theme.Text2, MarginX, 48f, 1.1f);
+            DrawThemeButton(g);
 
             if (updateVisible) DrawUpdateBanner(g);
 
@@ -1218,25 +1966,130 @@ namespace PcDeck
             DrawLogCard(g, dy);
         }
 
+        private Rectangle ThemeButtonRect
+        {
+            get { return new Rectangle(MarginX + CardW - 156, 14, 156, 28); }
+        }
+
+        private void DrawThemeButton(Graphics g)
+        {
+            Rectangle r = ThemeButtonRect;
+            SmoothingMode old = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            RectangleF rf = new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1f, r.Height - 1f);
+            using (GraphicsPath path = IconFactory.ShapePath(rf, 11f))
+            {
+                using (SolidBrush b = new SolidBrush(themeHover ? Color.FromArgb(22, 255, 255, 255) : Color.FromArgb(9, 255, 255, 255))) g.FillPath(b, path);
+                using (Pen p = new Pen(themeHover ? Theme.Line2 : Theme.Line, 1f)) g.DrawPath(p, path);
+            }
+            IconFactory.Decorate(g, rf, 11f, Theme.Accent, Theme.Alpha(Theme.Accent, 80));
+            g.SmoothingMode = old;
+            string text = "ТЕМА · " + Themes.Current.Name.ToUpperInvariant();
+            using (SolidBrush tb = new SolidBrush(themeHover ? Theme.Text : Theme.Text2))
+            using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
+            {
+                sf.Alignment = StringAlignment.Center;
+                sf.LineAlignment = StringAlignment.Center;
+                sf.FormatFlags |= StringFormatFlags.NoWrap;
+                g.DrawString(text, fTheme, tb, new RectangleF(r.X, r.Y + 0.5f, r.Width, r.Height), sf);
+            }
+        }
+
+        private void UpdateThemeMenuChecks()
+        {
+            if (themeMenu == null) return;
+            foreach (ToolStripItem it in themeMenu.Items)
+            {
+                ToolStripMenuItem mi = it as ToolStripMenuItem;
+                if (mi != null) mi.Checked = string.Equals(Convert.ToString(mi.Tag), Themes.CurrentId, StringComparison.Ordinal);
+            }
+        }
+
+        private void OpenThemeMenu()
+        {
+            if (themeMenu == null)
+            {
+                themeMenu = new ContextMenuStrip();
+                foreach (ThemePalette p in Themes.All)
+                {
+                    ToolStripMenuItem item = new ToolStripMenuItem(p.Name);
+                    item.Tag = p.Id;
+                    item.Click += delegate(object s, EventArgs a)
+                    {
+                        ToolStripMenuItem mi = s as ToolStripMenuItem;
+                        if (mi == null) return;
+                        Action<string> handler = ThemeSelected;
+                        if (handler != null) handler(Convert.ToString(mi.Tag));
+                    };
+                    themeMenu.Items.Add(item);
+                }
+            }
+            UpdateThemeMenuChecks();
+            Rectangle r = ThemeButtonRect;
+            int left = r.Right - themeMenu.PreferredSize.Width;
+            if (left < 0) left = 0;
+            themeMenu.Show(this, new Point(left, r.Bottom + 4));
+        }
+
+        public void RefreshThemeUi()
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action(RefreshThemeUi)); } catch { }
+                return;
+            }
+            if (backdropCache != null) { try { backdropCache.Dispose(); } catch { } backdropCache = null; }
+            Font[] oldFonts = ownedFonts.ToArray();
+            ownedFonts.Clear();
+            Font = Own(Theme.Mono(9f, FontStyle.Regular));
+            BuildFonts();
+            RecomputeLayout();
+            BackColor = Theme.Bg;
+            ForeColor = Theme.Text;
+            if (btnCopy != null) btnCopy.RefreshTheme();
+            if (btnAddProgram != null) btnAddProgram.RefreshTheme();
+            if (btnRemoveProgram != null) btnRemoveProgram.RefreshTheme();
+            if (listPrograms != null)
+            {
+                listPrograms.BackColor = Theme.Card;
+                listPrograms.ForeColor = Theme.Text;
+                listPrograms.Invalidate();
+            }
+            if (txtLog != null)
+            {
+                txtLog.BackColor = Theme.LogBg;
+                txtLog.ForeColor = Theme.LogText;
+                txtLog.Font = fLog;
+            }
+            webColor = webText.StartsWith("http") ? Theme.Accent : Theme.Muted;
+            RebuildDotBrushes();
+            UpdateThemeMenuChecks();
+            ApplyLayoutMetrics();
+            foreach (Font f in oldFonts) { try { f.Dispose(); } catch { } }
+            Invalidate(true);
+        }
+
         private void DrawUpdateBanner(Graphics g)
         {
             Rectangle rect = UpdateBannerRect;
             SmoothingMode old = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath path = IconFactory.RoundedRect(new RectangleF(rect.X + 0.5f, rect.Y + 0.5f, rect.Width - 1f, rect.Height - 1f), 13f))
+            RectangleF urf = new RectangleF(rect.X + 0.5f, rect.Y + 0.5f, rect.Width - 1f, rect.Height - 1f);
+            using (GraphicsPath path = IconFactory.ShapePath(urf, 13f))
             {
                 using (LinearGradientBrush bg = new LinearGradientBrush(rect,
-                    Color.FromArgb(updateHover ? 40 : 28, 106, 211, 255), Color.FromArgb(10, 106, 211, 255), LinearGradientMode.Vertical))
+                    Theme.Alpha(Theme.Accent, updateHover ? 40 : 28), Theme.Alpha(Theme.Accent, 10), LinearGradientMode.Vertical))
                 {
                     g.FillPath(bg, path);
                 }
-                using (Pen p = new Pen(Color.FromArgb(updateHover ? 180 : 96, 106, 211, 255), 1f)) g.DrawPath(p, path);
+                using (Pen p = new Pen(Theme.Alpha(Theme.Accent, updateHover ? 180 : 96), 1f)) g.DrawPath(p, path);
                 if (updateProgress > 0)
                 {
                     int pct = Math.Min(100, updateProgress);
                     Region oldClip = g.Clip;
                     g.SetClip(path, CombineMode.Intersect);
-                    using (SolidBrush pb = new SolidBrush(Color.FromArgb(210, 106, 211, 255)))
+                    using (SolidBrush pb = new SolidBrush(Theme.Alpha(Theme.Accent, 210)))
                     {
                         int barW = (int)Math.Round((rect.Width - 2) * pct / 100f);
                         g.FillRectangle(pb, rect.X + 1, rect.Bottom - 4, barW, 3);
@@ -1244,17 +2097,19 @@ namespace PcDeck
                     g.Clip = oldClip;
                 }
             }
+            IconFactory.Decorate(g, urf, 13f, Theme.Accent, Theme.Alpha(Theme.Accent, 90));
             RectangleF gb = new RectangleF(rect.X + 12, rect.Y + 9, 24, 24);
-            using (GraphicsPath gp = IconFactory.RoundedRect(gb, 7f))
+            using (GraphicsPath gp = IconFactory.ShapePath(gb, 7f))
             {
-                using (SolidBrush b = new SolidBrush(Color.FromArgb(28, 106, 211, 255))) g.FillPath(b, gp);
-                using (Pen p = new Pen(Color.FromArgb(120, 106, 211, 255), 1f)) g.DrawPath(p, gp);
+                using (SolidBrush b = new SolidBrush(Theme.Alpha(Theme.Accent, 28))) g.FillPath(b, gp);
+                using (Pen p = new Pen(Theme.Alpha(Theme.Accent, 120), 1f)) g.DrawPath(p, gp);
             }
             PixelIcons.Draw(g, updateBusy ? "🔄" : "↑", new RectangleF(gb.X + 5, gb.Y + 5, 14, 14), Theme.Accent);
             g.SmoothingMode = old;
+            float bannerY = rect.Y + (rect.Height - LineHeight(g, fBanner)) / 2f;
             string txt = FitText(g, updateText, fBanner, rect.Width - 86);
-            DrawPlain(g, txt, fBanner, Color.FromArgb(240, 248, 255), rect.X + 46, rect.Y + 15);
-            if (!updateBusy) DrawPlain(g, "→", fBanner, Theme.Accent, rect.Right - 30, rect.Y + 15);
+            DrawPlain(g, txt, fBanner, Theme.Bright, rect.X + 46, bannerY);
+            if (!updateBusy) DrawPlain(g, "→", fBanner, Theme.Accent, rect.Right - 30, bannerY);
         }
 
         private void DrawCodeCard(Graphics g, int dy)
@@ -1263,7 +2118,7 @@ namespace PcDeck
             DrawCard(g, rect, 18f, 18, Theme.Card);
             float x = rect.X + 20f;
             float y = rect.Y;
-            DrawTracked(g, "КОД ПОДКЛЮЧЕНИЯ", fCaption, Theme.Muted, x, y + 15, 1.6f);
+            DrawTracked(g, "КОД ПОДКЛЮЧЕНИЯ", fCaption, CaptionColor, x, y + 15, 1.6f);
             DrawLedCode(g, config.Token, x, y + 42, 7f);
 
             SmoothingMode old = g.SmoothingMode;
@@ -1278,21 +2133,29 @@ namespace PcDeck
             }
             g.SmoothingMode = old;
             DrawTracked(g, "СЕРВЕР ЗАПУЩЕН", fStatus, Theme.Lime, x + 13, y + 116, 1.2f);
-            DrawTrackedRight(g, "ПОДКЛЮЧЕНО УСТРОЙСТВ: " + authCount, fDevices, authCount > 0 ? Theme.Lime : Theme.Muted, rect.Right - 20, y + 117, 1.0f);
+            DrawTrackedRight(g, "ПОДКЛЮЧЕНО УСТРОЙСТВ: " + authCount, fDevices, authCount > 0 ? Theme.Lime : CaptionColor, rect.Right - 20, y + 117, 1.0f);
         }
 
         private void DrawInfoCard(Graphics g, int dy)
         {
-            Rectangle rect = new Rectangle(MarginX, Card2Top + dy, CardW, Card2H);
+            Rectangle rect = new Rectangle(MarginX, card2Top + dy, CardW, card2H);
             DrawCard(g, rect, 18f, 14, Theme.Card);
-            float x = rect.X + 20f;
-            float y = rect.Y;
+            InfoLayout L = MeasureInfoCard(g, rect);
+            float x = rect.X + L.PadL;
+            float colW = L.ColRight - x;
 
-            DrawTracked(g, "IP КОМПЬЮТЕРА", fCaption, Theme.Muted, x, y + 15, 1.6f);
-            DrawPlain(g, FitText(g, ipText, fIp, 232), fIp, Theme.Text, x, y + 29);
+            DrawTracked(g, "IP КОМПЬЮТЕРА", fCaption, CaptionColor, x, L.Cap1Y, 1.6f);
+            DrawPlain(g, FitText(g, ipText, fIp, colW), fIp, Theme.Text, x, L.IpY);
 
-            DrawTracked(g, "ВЕБ-ПУЛЬТ", fCaption, Theme.Muted, x, y + 58, 1.6f);
-            DrawPlain(g, FitText(g, webText, fWeb, 232), fWeb, webColor, x, y + 72);
+            DrawTracked(g, "ВЕБ-ПУЛЬТ", fCaption, CaptionColor, x, L.Cap2Y, 1.6f);
+            DrawPlain(g, FitText(g, webText, fWeb, colW), fWeb, webColor, x, L.WebY);
+
+            float divY = (float)Math.Floor(L.DividerY) + 0.5f;
+            using (Pen dp = new Pen(Theme.Alpha(Theme.Text2, 34), 1f))
+            {
+                dp.Alignment = PenAlignment.Center;
+                g.DrawLine(dp, x, divY, L.ColRight, divY);
+            }
 
             string[] hints = new string[]
             {
@@ -1301,16 +2164,17 @@ namespace PcDeck
                 "Android: PCDeck.apk → «Найти ПК».",
                 "Брандмауэр: разрешите доступ."
             };
+            float hintW = L.ColRight - (x + L.NumIndent);
             for (int i = 0; i < hints.Length; i++)
             {
-                float hy = y + 102 + i * 17;
-                DrawTracked(g, "0" + (i + 1), fHintNum, Theme.Accent, x, hy, 1.0f);
-                DrawPlain(g, FitText(g, hints[i], fHint, 226), fHint, Theme.Text2, x + 18, hy);
+                float hy = L.HintsY + i * L.HintPitch;
+                DrawTracked(g, "0" + (i + 1), fHintNum, Theme.Accent, x, hy + L.NumShift, 1.0f);
+                DrawPlain(g, FitText(g, hints[i], fHint, hintW), fHint, HintColor, x + L.NumIndent, hy);
             }
 
             if (qrBitmap != null)
             {
-                RectangleF qr = new RectangleF(rect.X + 280, y + 18, QrSize, QrSize);
+                RectangleF qr = new RectangleF(L.QrX, L.QrY, QrSize, QrSize);
                 SmoothingMode old = g.SmoothingMode;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 using (GraphicsPath path = IconFactory.RoundedRect(qr, 13f))
@@ -1335,19 +2199,23 @@ namespace PcDeck
 
         private void DrawProgCard(Graphics g, int dy)
         {
-            DrawTracked(g, "ПРОГРАММЫ НА ТЕЛЕФОНЕ", fCaption, Theme.Muted, MarginX + 2, ProgCaptionTop + dy, 1.6f);
-            Rectangle rect = new Rectangle(MarginX, ProgTop + dy, CardW, ProgH);
+            DrawTracked(g, "ПРОГРАММЫ НА ТЕЛЕФОНЕ", fCaption, CaptionColor, MarginX + 2, progCaptionTop + dy, 1.6f);
+            Rectangle rect = new Rectangle(MarginX, progTop + dy, CardW, progH);
             DrawCard(g, rect, 18f, 10, Theme.Card);
             if (programsCount == 0)
             {
-                DrawPlain(g, "Пока пусто — нажмите «Добавить программу…»", fEmpty, Theme.Text2, rect.X + 16, rect.Y + 38);
+                string empty = FitText(g, "Пока пусто — нажмите «Добавить программу…»", fEmpty, CardW - 40);
+                float ew = PlainWidth(g, empty, fEmpty);
+                float eh = LineHeight(g, fEmpty);
+                float ey = rect.Y + 8 + (listH - eh) / 2f;
+                DrawPlain(g, empty, fEmpty, HintColor, rect.X + (CardW - ew) / 2f, ey);
             }
         }
 
         private void DrawLogCard(Graphics g, int dy)
         {
-            DrawTracked(g, "ЖУРНАЛ", fCaption, Theme.Muted, MarginX + 2, LogCaptionTop + dy, 1.6f);
-            Rectangle rect = new Rectangle(MarginX, LogTop + dy, CardW, LogH);
+            DrawTracked(g, "ЖУРНАЛ", fCaption, CaptionColor, MarginX + 2, logCaptionTop + dy, 1.6f);
+            Rectangle rect = new Rectangle(MarginX, logTop + dy, CardW, logH);
             DrawCard(g, rect, 14f, 0, Theme.LogBg);
         }
 
@@ -1367,10 +2235,10 @@ namespace PcDeck
                 SmoothingMode oldSm = g.SmoothingMode;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 RectangleF sr = new RectangleF(r.X + 1, r.Y + 2, r.Width - 3, r.Height - 4);
-                using (GraphicsPath path = IconFactory.RoundedRect(sr, 11f))
+                using (GraphicsPath path = IconFactory.ShapePath(sr, 11f))
                 {
-                    using (SolidBrush b = new SolidBrush(Color.FromArgb(24, 106, 211, 255))) g.FillPath(b, path);
-                    using (Pen p = new Pen(Color.FromArgb(72, 106, 211, 255), 1f)) g.DrawPath(p, path);
+                    using (SolidBrush b = new SolidBrush(Theme.Alpha(Theme.Accent, 24))) g.FillPath(b, path);
+                    using (Pen p = new Pen(Theme.Alpha(Theme.Accent, 72), 1f)) g.DrawPath(p, path);
                 }
                 using (SolidBrush bar = new SolidBrush(Theme.Accent))
                 {
@@ -1389,9 +2257,9 @@ namespace PcDeck
                     TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
             }
             string name = string.IsNullOrEmpty(item.Name) ? "(без имени)" : item.Name;
-            TextRenderer.DrawText(g, name, fName, new Rectangle(r.X + 46, r.Y + 3, r.Width - 56, 17), Theme.Text,
+            TextRenderer.DrawText(g, name, fName, new Rectangle(r.X + 46, r.Y + 3, r.Width - 56, listNameH), Theme.Text,
                 TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-            TextRenderer.DrawText(g, item.Path, fPath, new Rectangle(r.X + 46, r.Y + 20, r.Width - 56, 16), Theme.Muted,
+            TextRenderer.DrawText(g, item.Path, fPath, new Rectangle(r.X + 46, r.Y + 3 + listNameH, r.Width - 56, listPathH), CaptionColor,
                 TextFormatFlags.EndEllipsis | TextFormatFlags.PathEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
 
@@ -1494,7 +2362,7 @@ namespace PcDeck
             {
                 updateVisible = true;
                 contentShift = UpdateShift;
-                ClientSize = new Size(ClientSize.Width, ClientSize.Height + UpdateShift);
+                ClientSize = new Size(ClientW, clientH + UpdateShift);
                 LayoutControls();
             }
             Invalidate();
@@ -1554,25 +2422,38 @@ namespace PcDeck
             if (hov != updateHover)
             {
                 updateHover = hov;
-                Cursor = hov ? Cursors.Hand : Cursors.Default;
                 Invalidate(UpdateBannerRect);
             }
+            bool th = ThemeButtonRect.Contains(e.Location);
+            if (th != themeHover)
+            {
+                themeHover = th;
+                Invalidate(ThemeButtonRect);
+            }
+            Cursor = (hov || th) ? Cursors.Hand : Cursors.Default;
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
-            if (updateHover)
+            if (updateHover || themeHover)
             {
                 updateHover = false;
+                themeHover = false;
                 Cursor = Cursors.Default;
-                if (updateVisible) Invalidate(UpdateBannerRect);
+                Invalidate(UpdateBannerRect);
+                Invalidate(ThemeButtonRect);
             }
         }
 
         protected override void OnMouseClick(MouseEventArgs e)
         {
             base.OnMouseClick(e);
+            if (ThemeButtonRect.Contains(e.Location))
+            {
+                OpenThemeMenu();
+                return;
+            }
             if (!updateVisible || updateBusy || !UpdateBannerRect.Contains(e.Location)) return;
             if (updateSelfUpdate)
             {

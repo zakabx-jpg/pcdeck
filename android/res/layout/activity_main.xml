@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/bg">
+    android:background="?attr/pcBg">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -47,7 +47,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginLeft="4dp"
                     android:text="Не подключено"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/pcTextSecondary"
                     android:textSize="10.5sp"
                     android:letterSpacing="0.09"
                     android:textAllCaps="true"
@@ -60,11 +60,10 @@
             android:id="@+id/btnEdit"
             android:layout_width="42dp"
             android:layout_height="42dp"
-            android:background="@drawable/bg_icon_btn"
             android:src="@drawable/ic_edit"
             android:scaleType="fitCenter"
             android:padding="12dp"
-            android:tint="@color/text_primary"
+            android:tint="?attr/pcText"
             android:contentDescription="Режим редактирования" />
 
         <ImageButton
@@ -72,11 +71,10 @@
             android:layout_width="42dp"
             android:layout_height="42dp"
             android:layout_marginLeft="8dp"
-            android:background="@drawable/bg_icon_btn"
             android:src="@drawable/ic_settings"
             android:scaleType="fitCenter"
             android:padding="12dp"
-            android:tint="@color/text_primary"
+            android:tint="?attr/pcText"
             android:contentDescription="Подключение к ПК" />
     </LinearLayout>
 
@@ -87,7 +85,6 @@
         android:layout_marginLeft="16dp"
         android:layout_marginRight="16dp"
         android:layout_marginBottom="8dp"
-        android:background="@drawable/bg_banner"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:paddingLeft="12dp"
@@ -102,7 +99,6 @@
             android:id="@+id/offlineGlyph"
             android:layout_width="24dp"
             android:layout_height="24dp"
-            android:background="@drawable/bg_glyph_amber"
             android:padding="6dp" />
 
         <TextView
@@ -112,7 +108,7 @@
             android:layout_weight="1"
             android:layout_marginLeft="10dp"
             android:text="ПК не в сети — нажмите, чтобы подключиться"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/pcText"
             android:textSize="11.5sp"
             android:lineSpacingExtra="2dp" />
 
@@ -121,7 +117,7 @@
             android:layout_height="wrap_content"
             android:layout_marginLeft="8dp"
             android:text="→"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/pcTextSecondary"
             android:textSize="15sp" />
     </LinearLayout>
 
@@ -132,7 +128,6 @@
         android:layout_marginLeft="16dp"
         android:layout_marginRight="16dp"
         android:layout_marginBottom="8dp"
-        android:background="@drawable/bg_banner_edit"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:paddingLeft="12dp"
@@ -145,7 +140,6 @@
             android:id="@+id/modeGlyph"
             android:layout_width="24dp"
             android:layout_height="24dp"
-            android:background="@drawable/bg_glyph_azure"
             android:padding="6dp" />
 
         <TextView
@@ -154,7 +148,7 @@
             android:layout_weight="1"
             android:layout_marginLeft="10dp"
             android:text="Режим редактирования: нажмите — изменить, удерживайте и перетащите — поменять порядок"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/pcText"
             android:textSize="11sp"
             android:lineSpacingExtra="2dp" />
     </LinearLayout>

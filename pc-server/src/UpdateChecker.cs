@@ -27,6 +27,7 @@ namespace PcDeck
         public bool Available;
         public string Version = "";
         public string Url = "";
+        public string Body = "";
         public string Error = "";
         public UpdateAsset ServerAsset;
         public UpdateAsset ApkAsset;
@@ -34,11 +35,22 @@ namespace PcDeck
 
     public static class UpdateChecker
     {
-        public const string CurrentVersion = "1.10";
+        public const string CurrentVersion = "1.13";
         public const string ReleasesApiUrl = "https://api.github.com/repos/zakabx-jpg/pcdeck/releases/latest";
+        public const string ReleasesBaseUrl = "https://api.github.com/repos/zakabx-jpg/pcdeck/releases";
         public const string ReleasesPageUrl = "https://github.com/zakabx-jpg/pcdeck/releases/latest";
 
         public static UpdateInfo Check()
+        {
+            return Fetch(ReleasesApiUrl);
+        }
+
+        public static UpdateInfo CheckCurrent()
+        {
+            return Fetch(ReleasesBaseUrl + "/tags/v" + CurrentVersion);
+        }
+
+        private static UpdateInfo Fetch(string defaultUrl)
         {
             string overrideUrl = Environment.GetEnvironmentVariable("PCDECK_UPDATE_URL");
             bool allowHttp = false;
@@ -47,7 +59,7 @@ namespace PcDeck
                 Uri ou;
                 if (Uri.TryCreate(overrideUrl, UriKind.Absolute, out ou) && ou.Scheme == Uri.UriSchemeHttp) allowHttp = true;
             }
-            string url = string.IsNullOrEmpty(overrideUrl) ? ReleasesApiUrl : overrideUrl;
+            string url = string.IsNullOrEmpty(overrideUrl) ? defaultUrl : overrideUrl;
 
             UpdateInfo info = new UpdateInfo();
             try
@@ -82,6 +94,7 @@ namespace PcDeck
                 }
                 info.Ok = true;
                 info.Version = NormalizeTag(tag);
+                info.Body = map.ContainsKey("body") && map["body"] != null ? Convert.ToString(map["body"]).Trim() : "";
                 if (CompareParts(remote, current) > 0)
                 {
                     info.Available = true;

@@ -83,8 +83,20 @@ public class ButtonEditorDialog extends SheetDialog {
         setContentView(R.layout.dialog_button_editor);
 
         findViews();
+        Context ctx = getContext();
+        etLabel.setBackground(Ui.inputBg(ctx));
+        etTarget.setBackground(Ui.inputBg(ctx));
+        etWindow.setBackground(Ui.inputBg(ctx));
+        etAppWindow.setBackground(Ui.inputBg(ctx));
+        spAction.setBackground(Ui.inputBg(ctx));
+        spAction.setPopupBackgroundDrawable(Ui.popupBg(ctx));
+        spKey.setBackground(Ui.inputBg(ctx));
+        spKey.setPopupBackgroundDrawable(Ui.popupBg(ctx));
+        findViewById(R.id.btnCancel).setBackground(Ui.buttonBg(ctx, Ui.BTN_GHOST));
+        findViewById(R.id.btnSave).setBackground(Ui.buttonBg(ctx, Ui.BTN_ACCENT));
         editorTitle.setText(editing != null ? "Изменить кнопку" : "Новая кнопка");
         View btnDelete = findViewById(R.id.btnDelete);
+        btnDelete.setBackground(Ui.buttonBg(ctx, Ui.BTN_GHOST));
         btnDelete.setVisibility(editing != null ? View.VISIBLE : View.GONE);
 
         int specIdx;
@@ -296,7 +308,7 @@ public class ButtonEditorDialog extends SheetDialog {
             TextView tv = new TextView(getContext());
             tv.setText(MOD_LABELS[i]);
             tv.setTextSize(12);
-            tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            tv.setTypeface(Ui.typefaceBold());
             tv.setLetterSpacing(0.08f);
             tv.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, h, 1f);
@@ -341,7 +353,7 @@ public class ButtonEditorDialog extends SheetDialog {
         for (PixelIconView pv : iconViews) {
             boolean sel = String.valueOf(pv.getTag()).equals(selectedIcon);
             if (sel) {
-                pv.setBackground(Ui.roundedStroke(0x1F6AD3FF, radius, stroke, 0xA66AD3FF));
+                pv.setBackground(Ui.roundedStroke(Ui.alpha(Ui.ACCENT, 0x1F), radius, stroke, Ui.alpha(Ui.ACCENT, 0xA6)));
                 pv.setColor(Ui.ACCENT);
             } else {
                 pv.setBackground(Ui.roundedStroke(Ui.FIELD, radius, stroke, Ui.STROKE));

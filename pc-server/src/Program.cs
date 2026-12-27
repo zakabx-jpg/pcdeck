@@ -19,6 +19,7 @@ namespace PcDeck
         {
             bool console = false;
             ServerConfig cfg = ServerConfig.LoadOrCreate();
+            Themes.Apply(cfg.Theme);
 
             foreach (string a in args)
             {
