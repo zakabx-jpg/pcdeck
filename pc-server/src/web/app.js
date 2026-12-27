@@ -408,6 +408,99 @@
     }, 260);
   }
 
+  function bindSheetHandle(overlay, onClose) {
+    const sheet = overlay.querySelector('.sheet');
+    const handle = overlay.querySelector('.sheet-handle');
+    if (!sheet || !handle) return;
+    let st = null;
+
+    function clearInline() {
+      sheet.style.transition = '';
+      sheet.style.transform = '';
+    }
+
+    function snapBack() {
+      sheet.style.transition = 'transform 0.18s cubic-bezier(0.22, 0.9, 0.3, 1)';
+      sheet.style.transform = 'translateY(0px)';
+      if (sheet._snapTimer) clearTimeout(sheet._snapTimer);
+      sheet._snapTimer = setTimeout(function () {
+        sheet._snapTimer = null;
+        if (!st) clearInline();
+      }, 200);
+    }
+
+    handle.addEventListener('pointerdown', function (ev) {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      if (overlay.hidden || !overlay.classList.contains('show')) return;
+      if (st) return;
+      if (sheet._snapTimer) { clearTimeout(sheet._snapTimer); sheet._snapTimer = null; }
+      st = {
+        id: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        lastY: ev.clientY,
+        lastT: ev.timeStamp || performance.now(),
+        vy: 0,
+        dragging: false,
+        height: sheet.getBoundingClientRect().height
+      };
+      try { handle.setPointerCapture(ev.pointerId); } catch (e) {}
+      ev.preventDefault();
+    });
+
+    handle.addEventListener('pointermove', function (ev) {
+      if (!st || ev.pointerId !== st.id) return;
+      const dy = ev.clientY - st.startY;
+      const dx = ev.clientX - st.startX;
+      const now = ev.timeStamp || performance.now();
+      const dt = Math.max(1, now - st.lastT);
+      st.vy = (ev.clientY - st.lastY) / dt;
+      st.lastY = ev.clientY;
+      st.lastT = now;
+      if (!st.dragging && dy > 4 && dy > Math.abs(dx)) {
+        st.dragging = true;
+        sheet.classList.add('dragging');
+        sheet.style.transition = 'none';
+        overlay.classList.add('dragging');
+      }
+      if (st.dragging) {
+        sheet.style.transform = 'translateY(' + Math.max(0, dy) + 'px)';
+      }
+      ev.preventDefault();
+    });
+
+    function endDrag(ev, canceled) {
+      if (!st || (ev && ev.pointerId !== st.id)) return;
+      const s = st;
+      st = null;
+      try { handle.releasePointerCapture(s.id); } catch (e) {}
+      sheet.classList.remove('dragging');
+      overlay.classList.remove('dragging');
+      if (!s.dragging) {
+        clearInline();
+        const dx = ev ? ev.clientX - s.startX : 0;
+        const dy = ev ? ev.clientY - s.startY : 0;
+        if (!canceled && Math.abs(dy) <= 5 && Math.abs(dx) <= 5) onClose();
+        return;
+      }
+      const dy = ev ? ev.clientY - s.startY : 0;
+      const threshold = Math.min(130, Math.max(64, s.height * 0.18));
+      const fling = s.vy > 0.55 && dy > 8;
+      if (canceled || (dy < threshold && !fling)) {
+        snapBack();
+      } else {
+        clearInline();
+        onClose();
+      }
+    }
+
+    handle.addEventListener('pointerup', function (ev) { endDrag(ev, false); });
+    handle.addEventListener('pointercancel', function (ev) { endDrag(ev, true); });
+    handle.addEventListener('lostpointercapture', function (ev) {
+      if (st && ev.pointerId === st.id) endDrag(ev, true);
+    });
+  }
+
   function showConnectError(msg) {
     if (!msg) {
       connectError.textContent = '';
@@ -1356,6 +1449,12 @@
     themeOverlay.addEventListener('click', function (ev) {
       if (ev.target === themeOverlay) closeSheet(themeOverlay);
     });
+
+    bindSheetHandle(connectOverlay, function () { closeSheet(connectOverlay); });
+    bindSheetHandle(editorOverlay, function () { closeSheet(editorOverlay); });
+    bindSheetHandle(powerOverlay, function () { closePowerConfirm(); });
+    bindSheetHandle(themeOverlay, function () { closeSheet(themeOverlay); });
+
     document.addEventListener('keydown', function (ev) {
       if (ev.key === 'Escape' && !powerOverlay.hidden) closePowerConfirm();
       if (ev.key === 'Escape' && !themeOverlay.hidden) closeSheet(themeOverlay);

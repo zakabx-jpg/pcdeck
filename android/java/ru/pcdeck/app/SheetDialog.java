@@ -9,17 +9,23 @@ import android.os.Build;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
+import android.view.animation.DecelerateInterpolator;
 
 public abstract class SheetDialog extends Dialog {
     private final float heightFraction;
     private int baseHeight;
+    private View sheetRoot;
+    private boolean dismissing;
 
     public SheetDialog(Context c, float heightFraction) {
         super(c, R.style.SheetDialogTheme);
@@ -46,14 +52,157 @@ public abstract class SheetDialog extends Dialog {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        dismissing = false;
+        if (sheetRoot != null) {
+            sheetRoot.animate().cancel();
+            sheetRoot.setTranslationY(0f);
+        }
+    }
+
+    @Override
     public void setContentView(int layoutResID) {
         super.setContentView(layoutResID);
         View content = findViewById(android.R.id.content);
         if (content instanceof ViewGroup && ((ViewGroup) content).getChildCount() > 0) {
-            ((ViewGroup) content).getChildAt(0).setBackground(Ui.sheetBg(getContext()));
+            sheetRoot = ((ViewGroup) content).getChildAt(0);
+            sheetRoot.setBackground(Ui.sheetBg(getContext()));
         }
         View handle = findViewById(R.id.sheetHandle);
-        if (handle != null) handle.setBackground(Ui.rounded(Ui.DIM, Ui.dp(getContext(), 2)));
+        if (handle != null) {
+            handle.setBackground(Ui.rounded(Ui.DIM, Ui.dp(getContext(), 2)));
+        }
+        View area = findViewById(R.id.sheetHandleArea);
+        if (area != null && handle != null) {
+            setupHandleDrag(area, handle);
+        }
+    }
+
+    private void setupHandleDrag(final View area, final View bar) {
+        final View root = sheetRoot;
+        if (root == null) return;
+        final Context ctx = getContext();
+        final int touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
+        final int flingThreshold = Ui.dp(ctx, 650);
+        final int dismissMin = Ui.dp(ctx, 64);
+        final int dismissMax = Ui.dp(ctx, 120);
+
+        area.setClickable(true);
+        area.setFocusable(true);
+        area.setContentDescription("Закрыть");
+        area.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!dismissing && isShowing()) dismiss();
+            }
+        });
+        area.setOnTouchListener(new View.OnTouchListener() {
+            float startY;
+            float startX;
+            boolean active;
+            boolean dragging;
+            VelocityTracker tracker;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        if (dismissing) return true;
+                        if (tracker != null) {
+                            tracker.recycle();
+                            tracker = null;
+                        }
+                        root.animate().cancel();
+                        active = true;
+                        dragging = false;
+                        startY = ev.getRawY();
+                        startX = ev.getRawX();
+                        tracker = VelocityTracker.obtain();
+                        tracker.addMovement(ev);
+                        bar.animate().scaleX(1.3f).scaleY(1.3f).setDuration(90).start();
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (!active) return true;
+                        if (tracker != null) tracker.addMovement(ev);
+                        float dy = ev.getRawY() - startY;
+                        float dx = ev.getRawX() - startX;
+                        if (!dragging && dy > touchSlop && dy > Math.abs(dx)) {
+                            dragging = true;
+                        }
+                        if (dragging) {
+                            root.setTranslationY(Math.max(0f, dy));
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (!active) return true;
+                        active = false;
+                        bar.animate().scaleX(1f).scaleY(1f).setDuration(90).start();
+                        float upDy = ev.getRawY() - startY;
+                        float upDx = ev.getRawX() - startX;
+                        float vy = 0f;
+                        if (tracker != null) {
+                            tracker.addMovement(ev);
+                            tracker.computeCurrentVelocity(1000);
+                            vy = tracker.getYVelocity();
+                            tracker.recycle();
+                            tracker = null;
+                        }
+                        boolean tap = !dragging && Math.abs(upDy) <= touchSlop && Math.abs(upDx) <= touchSlop;
+                        if (dragging) {
+                            int h = root.getHeight();
+                            int threshold = Math.min(dismissMax, Math.max(dismissMin, Math.round(h * 0.18f)));
+                            boolean fling = vy > flingThreshold && upDy > touchSlop;
+                            if (upDy >= threshold || fling) {
+                                dismissAnimated(root);
+                            } else {
+                                snapBack(root);
+                            }
+                        } else if (tap) {
+                            v.performClick();
+                        } else if (root.getTranslationY() != 0f) {
+                            snapBack(root);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        active = false;
+                        if (tracker != null) {
+                            tracker.recycle();
+                            tracker = null;
+                        }
+                        bar.animate().scaleX(1f).scaleY(1f).setDuration(90).start();
+                        if (root.getTranslationY() != 0f) snapBack(root);
+                        return true;
+                }
+                return false;
+            }
+        });
+    }
+
+    private void dismissAnimated(final View root) {
+        if (dismissing) return;
+        dismissing = true;
+        root.animate().cancel();
+        root.animate()
+                .translationY(root.getHeight() + Ui.dp(getContext(), 32))
+                .setDuration(180)
+                .setInterpolator(new DecelerateInterpolator())
+                .withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isShowing()) dismiss();
+                    }
+                })
+                .start();
+    }
+
+    private void snapBack(View root) {
+        root.animate().cancel();
+        root.animate()
+                .translationY(0f)
+                .setDuration(170)
+                .setInterpolator(new DecelerateInterpolator())
+                .start();
     }
 
     protected void applyHeight() {

@@ -506,13 +506,27 @@ body.dragging-tile .tile { cursor: grabbing; }
 .sheet-connect { height: 82vh; height: 82dvh; max-height: 82vh; max-height: 82dvh; }
 .sheet-editor { height: 93vh; height: 93dvh; max-height: 93vh; max-height: 93dvh; }
 .sheet-handle {
+  position: relative;
   width: 38px;
   height: 4px;
   border-radius: 2px;
   background: var(--dim);
   margin: 10px auto 0;
   flex: none;
+  touch-action: none;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
 }
+.sheet-handle::after {
+  content: '';
+  position: absolute;
+  left: -32px;
+  right: -32px;
+  top: -12px;
+  bottom: -12px;
+}
+.sheet.dragging .sheet-handle { cursor: grabbing; }
 .sheet-head {
   display: flex;
   align-items: flex-start;
