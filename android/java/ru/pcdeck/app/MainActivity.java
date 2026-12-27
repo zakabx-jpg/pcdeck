@@ -406,7 +406,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         renderGrid();
     }
 
-    private void triggerAction(DeckButton b, TileView tile) {
+    private void triggerAction(final DeckButton b, final TileView tile) {
         if (client.getState() != DeckClient.State.CONNECTED) {
             if (!store.getHost().isEmpty()) {
                 toast("Нет связи с ПК");
@@ -416,6 +416,21 @@ public class MainActivity extends Activity implements DeckClient.Listener {
             }
             return;
         }
+        if ("power".equals(b.action)) {
+            String command = b.params != null ? b.params.optString("command", "") : "";
+            PowerDialog d = new PowerDialog(this, command, new PowerDialog.Listener() {
+                @Override
+                public void onConfirm() {
+                    dispatchAction(b, tile);
+                }
+            });
+            d.show();
+            return;
+        }
+        dispatchAction(b, tile);
+    }
+
+    private void dispatchAction(DeckButton b, TileView tile) {
         tile.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         tile.pulse();
         client.sendAction(b.action, b.params, new DeckClient.ActionCallback() {

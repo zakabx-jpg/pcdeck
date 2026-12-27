@@ -15,7 +15,7 @@
     '🎙️', '🎧', '💬', '🔇', '🔊', '🔉', '⏯️', '⏭️', '⏮️', '⏹️',
     '🖥️', '➖', '🔲', '❌', '🔄', '🔒', '🌙', '📁', '📝', '🧮',
     '🌐', '📸', '⌨️', '🚀', '⚡', '🎮', '🎵', '📋', '🔍', '⚙️',
-    '💡', '🖱️'
+    '💡', '🖱️', '⏻'
   ];
 
   // 7x7 pixel glyphs keyed by emoji without the variation selector
@@ -59,7 +59,8 @@
     '!': ['..###..', '..###..', '..###..', '..###..', '..###..', '.......', '..###..'],
     '+': ['...#...', '...#...', '...#...', '#######', '...#...', '...#...', '...#...'],
     '✈': ['...#...', '...#...', '..###..', '#######', '..###..', '...#...', '..#.#..'],
-    '🎨': ['..###..', '.#.#.#.', '#..#..#', '#.....#', '#.#.#.#', '.#...#.', '..###..']
+    '🎨': ['..###..', '.#.#.#.', '#..#..#', '#.....#', '#.#.#.#', '.#...#.', '..###..'],
+    '⏻': ['...#...', '...#...', '..#.#..', '.#...#.', '.#...#.', '.#...#.', '..###..']
   };
 
   const LED_DIGITS = [
@@ -258,6 +259,14 @@
   const btnConnectCancel = $('btnConnectCancel');
   const btnConnectSubmit = $('btnConnectSubmit');
 
+  const powerOverlay = $('powerOverlay');
+  const powerTitle = $('powerTitle');
+  const powerDesc = $('powerDesc');
+  const powerNote = $('powerNote');
+  const btnPowerClose = $('btnPowerClose');
+  const btnPowerCancel = $('btnPowerCancel');
+  const btnPowerConfirm = $('btnPowerConfirm');
+
   const editorOverlay = $('editorOverlay');
   const editorTitle = $('editorTitle');
   const editorBody = $('editorBody');
@@ -377,6 +386,7 @@
 
   // ---------- sheets ----------
   function openSheet(overlay) {
+    if (overlay._hideTimer) { clearTimeout(overlay._hideTimer); overlay._hideTimer = null; }
     overlay.hidden = false;
     void overlay.offsetWidth;
     overlay.classList.add('show');
@@ -384,7 +394,11 @@
 
   function closeSheet(overlay) {
     overlay.classList.remove('show');
-    setTimeout(function () { overlay.hidden = true; }, 260);
+    if (overlay._hideTimer) clearTimeout(overlay._hideTimer);
+    overlay._hideTimer = setTimeout(function () {
+      overlay.hidden = true;
+      overlay._hideTimer = null;
+    }, 260);
   }
 
   function showConnectError(msg) {
@@ -872,6 +886,64 @@
     renderGrid();
   }
 
+  const POWER_CONFIRM = {
+    shutdown: {
+      title: 'Выключить компьютер?',
+      desc: 'ПК выключится сразу. Все открытые программы будут закрыты — сохраните несохранённые данные.',
+      note: 'Команда отправится на компьютер сразу после подтверждения.',
+      button: 'ВЫКЛЮЧИТЬ',
+      cls: 'btn-danger-solid'
+    },
+    restart: {
+      title: 'Перезагрузить компьютер?',
+      desc: 'ПК перезагрузится сразу. Все открытые программы будут закрыты — сохраните несохранённые данные.',
+      note: 'Команда отправится на компьютер сразу после подтверждения.',
+      button: 'ПЕРЕЗАГРУЗИТЬ',
+      cls: 'btn-amber-solid'
+    },
+    sleep: {
+      title: 'Спящий режим?',
+      desc: 'ПК перейдёт в спящий режим. Разбудить его можно кнопкой питания или клавиатурой.',
+      note: 'Команда отправится на компьютер сразу после подтверждения.',
+      button: 'УСЫПИТЬ',
+      cls: 'btn-accent'
+    }
+  };
+  const POWER_CONFIRM_DEFAULT = {
+    title: 'Управление питанием?',
+    desc: 'На компьютере будет выполнена команда питания.',
+    note: 'Команда отправится на компьютер сразу после подтверждения.',
+    button: 'ВЫПОЛНИТЬ',
+    cls: 'btn-danger-solid'
+  };
+  let pendingPower = null;
+
+  function openPowerConfirm(b, tile) {
+    const cmd = String((b.params && b.params.command) || '').toLowerCase();
+    const info = POWER_CONFIRM[cmd] || POWER_CONFIRM_DEFAULT;
+    powerTitle.textContent = info.title;
+    powerDesc.textContent = info.desc;
+    powerNote.textContent = info.note;
+    btnPowerConfirm.textContent = info.button;
+    btnPowerConfirm.className = 'btn ' + info.cls;
+    pendingPower = { b: b, tile: tile };
+    vibrate(8);
+    openSheet(powerOverlay);
+  }
+
+  function closePowerConfirm() {
+    pendingPower = null;
+    closeSheet(powerOverlay);
+  }
+
+  async function confirmPower() {
+    const pend = pendingPower;
+    if (!pend) return;
+    pendingPower = null;
+    closeSheet(powerOverlay);
+    await runAction(pend.b, pend.tile);
+  }
+
   async function triggerAction(b, tile) {
     if (!token) { openConnectSheet(''); return; }
     if (connState !== 'online') {
@@ -879,6 +951,14 @@
       checkConnection(false);
       return;
     }
+    if (b.action === 'power') {
+      openPowerConfirm(b, tile);
+      return;
+    }
+    await runAction(b, tile);
+  }
+
+  async function runAction(b, tile) {
     if (tile) {
       tile.classList.remove('pulse');
       void tile.offsetWidth;
@@ -1249,11 +1329,21 @@
     btnSave.addEventListener('click', saveEditor);
     btnDelete.addEventListener('click', deleteEditing);
 
+    btnPowerClose.addEventListener('click', closePowerConfirm);
+    btnPowerCancel.addEventListener('click', closePowerConfirm);
+    btnPowerConfirm.addEventListener('click', confirmPower);
+
     connectOverlay.addEventListener('click', function (ev) {
       if (ev.target === connectOverlay) closeSheet(connectOverlay);
     });
     editorOverlay.addEventListener('click', function (ev) {
       if (ev.target === editorOverlay) closeSheet(editorOverlay);
+    });
+    powerOverlay.addEventListener('click', function (ev) {
+      if (ev.target === powerOverlay) closePowerConfirm();
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && !powerOverlay.hidden) closePowerConfirm();
     });
 
     document.addEventListener('visibilitychange', function () {

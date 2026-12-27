@@ -546,6 +546,16 @@ body.dragging-tile .tile { cursor: grabbing; }
 }
 .btn-ghost { background: transparent; border-color: var(--line2); color: var(--text2); }
 .btn-danger { color: var(--danger); border-color: rgba(255, 107, 107, 0.35); }
+.btn-danger-solid {
+  background: linear-gradient(180deg, #FF9B9B 0%, #F25C5C 100%);
+  color: #1C0404;
+  box-shadow: 0 0 22px rgba(255, 107, 107, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+.btn-amber-solid {
+  background: linear-gradient(180deg, #FFD48F 0%, #F5A623 100%);
+  color: #1C1204;
+  box-shadow: 0 0 22px rgba(245, 166, 35, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
 .btn:disabled { opacity: 0.55; pointer-events: none; }
 
 /* ---------- editor bits ---------- */

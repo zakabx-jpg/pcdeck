@@ -149,15 +149,35 @@ namespace PcDeck
             return b;
         }
 
+        public static Dictionary<string, object> PowerButton(string id, string label, string icon, int color, string command)
+        {
+            Dictionary<string, object> b = new Dictionary<string, object>();
+            b["id"] = id;
+            b["label"] = label;
+            b["icon"] = icon;
+            b["color"] = color;
+            b["specId"] = "power";
+            b["action"] = "power";
+            Dictionary<string, object> p = new Dictionary<string, object>();
+            p["command"] = command;
+            b["params"] = p;
+            return b;
+        }
+
         public static List<Dictionary<string, object>> ClientButtons(List<ProgramItem> items)
         {
             List<Dictionary<string, object>> list = new List<Dictionary<string, object>>();
-            if (items == null) return list;
-            foreach (ProgramItem item in items)
+            if (items != null)
             {
-                if (item == null) continue;
-                list.Add(ToClientButton(item));
+                foreach (ProgramItem item in items)
+                {
+                    if (item == null) continue;
+                    list.Add(ToClientButton(item));
+                }
             }
+            list.Add(PowerButton("sys-shutdown", "Выключить ПК", "⏻", unchecked((int)0xFFEF4444), "shutdown"));
+            list.Add(PowerButton("sys-restart", "Перезагрузка", "🔄", unchecked((int)0xFFF59E0B), "restart"));
+            list.Add(PowerButton("sys-sleep", "Спящий режим", "🌙", unchecked((int)0xFF6366F1), "sleep"));
             return list;
         }
     }

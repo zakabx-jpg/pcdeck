@@ -16,6 +16,8 @@
     <color name="danger">#FF6B6B</color>
     <color name="amber">#FFC266</color>
     <color name="lime">#A8F06A</color>
+    <color name="on_danger">#1C0404</color>
+    <color name="on_amber">#1C1204</color>
     <color name="white">#FFFFFF</color>
     <color name="transparent">#00000000</color>
 </resources>

@@ -154,6 +154,8 @@ namespace PcDeck
                 case "monitor_off":
                     MonitorOff();
                     return null;
+                case "power":
+                    return Power(GetString(p, "command"));
                 case "screenshot":
                     RequireInput(PressHotkey(new string[] { "win", "shift" }, "S"));
                     return null;
@@ -455,6 +457,41 @@ namespace PcDeck
         {
             UIntPtr result;
             SendMessageTimeout(new IntPtr(0xFFFF), 0x0112, new UIntPtr(0xF170), new IntPtr(2), 0x0002, 1000, out result);
+        }
+
+        private static string Power(string command)
+        {
+            switch ((command ?? "").Trim().ToLowerInvariant())
+            {
+                case "shutdown":
+                    RunPowerTool("shutdown.exe", "/s /t 0 /f");
+                    return "Выключение ПК…";
+                case "restart":
+                    RunPowerTool("shutdown.exe", "/r /t 0 /f");
+                    return "Перезагрузка…";
+                case "sleep":
+                    RunPowerTool("rundll32.exe", "powrprof.dll,SetSuspendState 0,1,0");
+                    return "Спящий режим…";
+                default:
+                    throw new ActionFailedException("Неизвестная команда питания: " + command);
+            }
+        }
+
+        private static void RunPowerTool(string file, string args)
+        {
+            string overrideExe = Environment.GetEnvironmentVariable("PCDECK_POWER_EXE");
+            string exe = string.IsNullOrEmpty(overrideExe) ? Path.Combine(Environment.SystemDirectory, file) : overrideExe;
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo(exe, args);
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                Process.Start(psi);
+            }
+            catch (Exception ex)
+            {
+                throw new ActionFailedException("Не удалось выполнить команду питания: " + ex.Message);
+            }
         }
 
         private static string Media(string command)
