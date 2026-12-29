@@ -43,6 +43,10 @@ public class DeckClient {
 
     public interface ActionCallback {
         void onResult(boolean ok, String message, String error);
+
+        default void onResult(boolean ok, String message, String error, JSONObject data) {
+            onResult(ok, message, error);
+        }
     }
 
     private static class Pending {
@@ -175,6 +179,80 @@ public class DeckClient {
             msg.put("id", id);
             msg.put("action", action);
             msg.put("params", params != null ? params : new JSONObject());
+        } catch (Exception e) {
+            if (cb != null) cb.onResult(false, null, "Ошибка формирования команды");
+            return;
+        }
+        final Pending p = new Pending();
+        p.callback = cb;
+        pending.put(id, p);
+        try {
+            p.timeout = exec.schedule(new Runnable() {
+                @Override
+                public void run() {
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (c.gen != generation) return;
+                            Pending cur = pending.remove(id);
+                            if (cur != null && cur.callback != null) {
+                                cur.callback.onResult(false, null, "ПК не ответил вовремя");
+                            }
+                        }
+                    });
+                }
+            }, ACTION_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            exec.execute(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        byte[] data = (msg.toString() + "\n").getBytes(StandardCharsets.UTF_8);
+                        c.out.write(data);
+                        c.out.flush();
+                    } catch (Exception e) {
+                        main.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (c.gen != generation) return;
+                                Pending cur = pending.remove(id);
+                                if (cur != null) {
+                                    if (cur.timeout != null) cur.timeout.cancel(false);
+                                    if (cur.callback != null) cur.callback.onResult(false, null, "Не удалось отправить команду");
+                                }
+                            }
+                        });
+                    }
+                }
+            });
+        } catch (Exception e) {
+            pending.remove(id);
+            if (cb != null) cb.onResult(false, null, "Не удалось отправить команду");
+        }
+    }
+
+    public void sendEditButton(final DeckButton button, final ActionCallback cb) {
+        if (button == null || button.id == null || button.id.isEmpty()) {
+            if (cb != null) cb.onResult(false, null, "Кнопка не найдена");
+            return;
+        }
+        if (state != State.CONNECTED) {
+            if (cb != null) cb.onResult(false, null, "Нет связи с ПК");
+            return;
+        }
+        final Conn c = conn;
+        if (c == null) {
+            if (cb != null) cb.onResult(false, null, "Нет связи с ПК");
+            return;
+        }
+        final int id = idGen.getAndIncrement();
+        final JSONObject msg = new JSONObject();
+        try {
+            msg.put("type", "editButton");
+            msg.put("id", id);
+            msg.put("buttonId", button.id);
+            msg.put("label", button.label == null ? "" : button.label);
+            msg.put("icon", button.icon == null ? "" : button.icon);
+            msg.put("color", button.color);
         } catch (Exception e) {
             if (cb != null) cb.onResult(false, null, "Ошибка формирования команды");
             return;
@@ -414,8 +492,8 @@ public class DeckClient {
             if (p.timeout != null) p.timeout.cancel(false);
             if (p.callback != null) {
                 boolean ok = o.optBoolean("ok", false);
-                if (ok) p.callback.onResult(true, o.optString("message", ""), null);
-                else p.callback.onResult(false, null, o.optString("error", "Ошибка выполнения"));
+                if (ok) p.callback.onResult(true, o.optString("message", ""), null, o);
+                else p.callback.onResult(false, null, o.optString("error", "Ошибка выполнения"), o);
             }
         } else if ("programs".equals(type)) {
             final List<DeckButton> programs = parsePrograms(o);

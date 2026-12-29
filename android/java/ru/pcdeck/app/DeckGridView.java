@@ -2,6 +2,7 @@ package ru.pcdeck.app;
 
 import android.content.Context;
 import android.util.AttributeSet;
+import android.view.View;
 import android.view.ViewGroup;
 
 public class DeckGridView extends ViewGroup {
@@ -48,6 +49,10 @@ public class DeckGridView extends ViewGroup {
         return p != null;
     }
 
+    private boolean spansTwoColumns(View child) {
+        return child instanceof TileView && ((TileView) child).isWideTile();
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int widthMode = MeasureSpec.getMode(widthMeasureSpec);
@@ -57,12 +62,27 @@ public class DeckGridView extends ViewGroup {
         int childW = Math.max(0, (avail - gapPx * (cols - 1)) / cols);
         int childH = Math.round(childW * 1.08f);
         int childWSpec = MeasureSpec.makeMeasureSpec(childW, MeasureSpec.EXACTLY);
+        int wideWSpec = MeasureSpec.makeMeasureSpec(childW * 2 + gapPx, MeasureSpec.EXACTLY);
         int childHSpec = MeasureSpec.makeMeasureSpec(childH, MeasureSpec.EXACTLY);
         int count = getChildCount();
+        int col = 0;
+        int row = 0;
+        int rows = 0;
         for (int i = 0; i < count; i++) {
-            getChildAt(i).measure(childWSpec, childHSpec);
+            View child = getChildAt(i);
+            int span = spansTwoColumns(child) ? 2 : 1;
+            if (col + span > cols) {
+                row++;
+                col = 0;
+            }
+            child.measure(span == 2 ? wideWSpec : childWSpec, childHSpec);
+            rows = Math.max(rows, row + 1);
+            col += span;
+            if (col >= cols) {
+                col = 0;
+                row++;
+            }
         }
-        int rows = (count + cols - 1) / cols;
         int height = getPaddingTop() + getPaddingBottom() + rows * childH + Math.max(0, rows - 1) * gapPx;
         if (widthMode == MeasureSpec.UNSPECIFIED) {
             width = getPaddingLeft() + getPaddingRight() + cols * childW + (cols - 1) * gapPx;
@@ -80,16 +100,29 @@ public class DeckGridView extends ViewGroup {
         int cols = columnsFor(width);
         int count = getChildCount();
         if (count == 0) return;
-        int childW = getChildAt(0).getMeasuredWidth();
-        int childH = getChildAt(0).getMeasuredHeight();
+        int avail = width - getPaddingLeft() - getPaddingRight();
+        int childW = Math.max(0, (avail - gapPx * (cols - 1)) / cols);
+        int childH = Math.round(childW * 1.08f);
         int left0 = getPaddingLeft();
         int top0 = getPaddingTop();
+        int col = 0;
+        int row = 0;
         for (int i = 0; i < count; i++) {
-            int row = i / cols;
-            int col = i % cols;
+            View child = getChildAt(i);
+            int span = spansTwoColumns(child) ? 2 : 1;
+            if (col + span > cols) {
+                row++;
+                col = 0;
+            }
             int x = left0 + col * (childW + gapPx);
             int y = top0 + row * (childH + gapPx);
-            getChildAt(i).layout(x, y, x + childW, y + childH);
+            int cw = span == 2 ? childW * 2 + gapPx : childW;
+            child.layout(x, y, x + cw, y + childH);
+            col += span;
+            if (col >= cols) {
+                col = 0;
+                row++;
+            }
         }
     }
 }

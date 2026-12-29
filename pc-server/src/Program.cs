@@ -54,6 +54,7 @@ namespace PcDeck
             Application.SetCompatibleTextRenderingDefault(false);
             try
             {
+                AutoStart.HealMissingTarget();
                 TrayContext ctx = new TrayContext(cfg);
                 Application.Run(ctx);
             }
@@ -87,6 +88,10 @@ namespace PcDeck
                 return true;
             };
             web.ThemeSetter = server.ThemeSetter;
+            web.ProgramsBroadcaster = delegate
+            {
+                try { System.Threading.ThreadPool.QueueUserWorkItem(delegate { server.BroadcastPrograms(); }); } catch { }
+            };
             ManualResetEvent exit = new ManualResetEvent(false);
             try
             {

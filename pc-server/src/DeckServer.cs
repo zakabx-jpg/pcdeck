@@ -15,6 +15,7 @@ namespace PcDeck
     {
         public event Action<string> LogMessage;
         public event Action<int> AuthCountChanged;
+        public event Action ProgramsEdited;
         public ThemeSetHandler ThemeSetter;
 
         private readonly ServerConfig config;
@@ -118,6 +119,12 @@ namespace PcDeck
             if (handler != null) handler(AuthCount);
         }
 
+        private void RaiseProgramsEdited()
+        {
+            Action handler = ProgramsEdited;
+            if (handler != null) handler();
+        }
+
         private string Serialize(object obj)
         {
             lock (jsonLock)
@@ -194,7 +201,7 @@ namespace PcDeck
         {
             Dictionary<string, object> msg = new Dictionary<string, object>();
             msg["type"] = "programs";
-            msg["programs"] = ProgramsHelper.ClientButtons(config.SnapshotPrograms());
+            msg["programs"] = ProgramsHelper.ClientButtons(config.SnapshotPrograms(), config.SnapshotPowerButtonStyles());
             List<ClientSession> copy;
             lock (sessionsLock)
             {
@@ -311,7 +318,7 @@ namespace PcDeck
                 ok["ok"] = true;
                 ok["pc"] = Environment.MachineName;
                 ok["version"] = UpdateChecker.CurrentVersion;
-                ok["programs"] = ProgramsHelper.ClientButtons(config.SnapshotPrograms());
+                ok["programs"] = ProgramsHelper.ClientButtons(config.SnapshotPrograms(), config.SnapshotPowerButtonStyles());
                 ok["theme"] = Themes.CurrentId;
                 Send(s, ok);
                 Log("Подключено устройство: " + s.Device + " (" + remote + ")");
@@ -391,10 +398,18 @@ namespace PcDeck
                 res["id"] = id;
                 try
                 {
-                    string message = WinActions.Execute(action, prms);
+                    Dictionary<string, object> extra;
+                    string message = WinActions.Execute(action, prms, out extra);
                     res["ok"] = true;
+                    if (extra != null)
+                    {
+                        foreach (KeyValuePair<string, object> kv in extra) res[kv.Key] = kv.Value;
+                    }
                     if (!string.IsNullOrEmpty(message)) res["message"] = message;
-                    Log("• " + action + " — " + s.Device);
+                    if (!string.Equals((action ?? "").Trim(), "volume", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Log("• " + action + " — " + s.Device);
+                    }
                 }
                 catch (ActionFailedException aex)
                 {
@@ -426,6 +441,38 @@ namespace PcDeck
                     SendError(s, "Не удалось сменить тему");
                     return;
                 }
+                return;
+            }
+            if (type == "editbutton")
+            {
+                long id = 0;
+                if (m.ContainsKey("id") && m["id"] != null)
+                {
+                    try { id = Convert.ToInt64(m["id"]); } catch { }
+                }
+                Dictionary<string, object> res = new Dictionary<string, object>();
+                res["type"] = "result";
+                res["id"] = id;
+                string buttonId = GetStr(m, "buttonId").Trim();
+                string label;
+                string icon;
+                int color;
+                object rawColor = m.ContainsKey("color") ? m["color"] : null;
+                string error = ProgramsHelper.NormalizeButtonStyle(GetStr(m, "label"), GetStr(m, "icon"), rawColor, out label, out icon, out color);
+                if (error == null && !config.UpdateButtonStyle(buttonId, label, icon, color)) error = "Кнопка не найдена";
+                if (error != null)
+                {
+                    res["ok"] = false;
+                    res["error"] = error;
+                    Send(s, res);
+                    return;
+                }
+                BroadcastPrograms();
+                Log("Кнопка изменена: " + label + " — " + s.Device);
+                RaiseProgramsEdited();
+                res["ok"] = true;
+                res["message"] = "Кнопка сохранена";
+                Send(s, res);
                 return;
             }
             if (type == "hello") return;

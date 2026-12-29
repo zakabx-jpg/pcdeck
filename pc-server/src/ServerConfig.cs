@@ -18,11 +18,16 @@ namespace PcDeck
         public string Token = "";
         public string CloseAction = CloseAsk;
         public string LastVersion = "";
+        public string ApkDigest = "";
+        public string ApkSeenDigest = "";
         public string Theme = Themes.DefaultId;
         public bool ExistedBefore;
 
         public readonly List<ProgramItem> Programs = new List<ProgramItem>();
         private readonly object programsLock = new object();
+        public readonly Dictionary<string, ButtonStyle> PowerButtonStyles = new Dictionary<string, ButtonStyle>(StringComparer.Ordinal);
+        private readonly object stylesLock = new object();
+        private readonly object saveLock = new object();
 
         public static string DataDir
         {
@@ -53,6 +58,8 @@ namespace PcDeck
                     if (map != null)
                     {
                         if (map.ContainsKey("lastVersion") && map["lastVersion"] != null) cfg.LastVersion = Convert.ToString(map["lastVersion"]).Trim();
+                        if (map.ContainsKey("apkDigest") && map["apkDigest"] != null) cfg.ApkDigest = ApkUpdateTracker.NormalizeDigest(Convert.ToString(map["apkDigest"]));
+                        if (map.ContainsKey("apkSeenDigest") && map["apkSeenDigest"] != null) cfg.ApkSeenDigest = ApkUpdateTracker.NormalizeDigest(Convert.ToString(map["apkSeenDigest"]));
                         if (map.ContainsKey("theme") && map["theme"] != null) cfg.Theme = Themes.Normalize(Convert.ToString(map["theme"])).Id;
                         if (map.ContainsKey("port")) cfg.Port = Convert.ToInt32(map["port"]);
                         if (map.ContainsKey("discoveryPort")) cfg.DiscoveryPort = Convert.ToInt32(map["discoveryPort"]);
@@ -64,6 +71,7 @@ namespace PcDeck
                             if (ca == CloseTray || ca == CloseExit) cfg.CloseAction = ca;
                         }
                         if (map.ContainsKey("programs")) LoadPrograms(cfg, map["programs"]);
+                        if (map.ContainsKey("powerButtons")) LoadPowerButtonStyles(cfg, map["powerButtons"]);
                     }
                 }
             }
@@ -75,12 +83,16 @@ namespace PcDeck
             if (cfg.WebPort < 1024 || cfg.WebPort > 65535) cfg.WebPort = 8080;
             if (string.IsNullOrEmpty(cfg.Token) || cfg.Token.Length < 4) cfg.Token = GenerateToken();
             cfg.Theme = Themes.Normalize(cfg.Theme).Id;
+            cfg.ApkDigest = ApkUpdateTracker.NormalizeDigest(cfg.ApkDigest);
+            cfg.ApkSeenDigest = ApkUpdateTracker.NormalizeDigest(cfg.ApkSeenDigest);
             cfg.Save();
             return cfg;
         }
 
         public void Save()
         {
+            lock (saveLock)
+            {
             try
             {
                 Dictionary<string, object> map = new Dictionary<string, object>();
@@ -90,6 +102,8 @@ namespace PcDeck
                 map["token"] = Token;
                 map["closeAction"] = CloseAction;
                 map["lastVersion"] = LastVersion ?? "";
+                map["apkDigest"] = ApkDigest ?? "";
+                map["apkSeenDigest"] = ApkSeenDigest ?? "";
                 map["theme"] = Themes.Normalize(Theme).Id;
                 List<Dictionary<string, object>> prog = new List<Dictionary<string, object>>();
                 lock (programsLock)
@@ -106,11 +120,26 @@ namespace PcDeck
                     }
                 }
                 map["programs"] = prog;
+                Dictionary<string, object> pb = new Dictionary<string, object>();
+                lock (stylesLock)
+                {
+                    foreach (KeyValuePair<string, ButtonStyle> kv in PowerButtonStyles)
+                    {
+                        if (kv.Value == null) continue;
+                        Dictionary<string, object> sd = new Dictionary<string, object>();
+                        sd["label"] = kv.Value.Label;
+                        sd["icon"] = kv.Value.Icon;
+                        sd["color"] = kv.Value.Color;
+                        pb[kv.Key] = sd;
+                    }
+                }
+                if (pb.Count > 0) map["powerButtons"] = pb;
                 JavaScriptSerializer ser = new JavaScriptSerializer();
                 File.WriteAllText(ConfigPath, ser.Serialize(map), System.Text.Encoding.UTF8);
             }
             catch
             {
+            }
             }
         }
 
@@ -172,6 +201,85 @@ namespace PcDeck
             }
             if (removed) Save();
             return removed;
+        }
+
+        public Dictionary<string, ButtonStyle> SnapshotPowerButtonStyles()
+        {
+            Dictionary<string, ButtonStyle> copy = new Dictionary<string, ButtonStyle>(StringComparer.Ordinal);
+            lock (stylesLock)
+            {
+                foreach (KeyValuePair<string, ButtonStyle> kv in PowerButtonStyles)
+                {
+                    if (kv.Value == null) continue;
+                    ButtonStyle s = new ButtonStyle();
+                    s.Label = kv.Value.Label;
+                    s.Icon = kv.Value.Icon;
+                    s.Color = kv.Value.Color;
+                    copy[kv.Key] = s;
+                }
+            }
+            return copy;
+        }
+
+        public bool UpdateButtonStyle(string buttonId, string label, string icon, int color)
+        {
+            if (string.IsNullOrEmpty(buttonId)) return false;
+            bool changed = false;
+            if (buttonId.StartsWith("srv-", StringComparison.Ordinal))
+            {
+                string programId = buttonId.Substring(4);
+                lock (programsLock)
+                {
+                    foreach (ProgramItem item in Programs)
+                    {
+                        if (!string.Equals(item.Id, programId, StringComparison.Ordinal)) continue;
+                        item.Name = label;
+                        item.Icon = icon;
+                        item.Color = color;
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            else if (ProgramsHelper.IsPowerButtonId(buttonId))
+            {
+                lock (stylesLock)
+                {
+                    ButtonStyle style = new ButtonStyle();
+                    style.Label = label;
+                    style.Icon = icon;
+                    style.Color = color;
+                    PowerButtonStyles[buttonId] = style;
+                    changed = true;
+                }
+            }
+            if (changed) Save();
+            return changed;
+        }
+
+        private static void LoadPowerButtonStyles(ServerConfig cfg, object rawStyles)
+        {
+            if (rawStyles == null || rawStyles is string) return;
+            Dictionary<string, object> map = rawStyles as Dictionary<string, object>;
+            if (map == null) return;
+            foreach (KeyValuePair<string, object> kv in map)
+            {
+                if (!ProgramsHelper.IsPowerButtonId(kv.Key)) continue;
+                Dictionary<string, object> sd = kv.Value as Dictionary<string, object>;
+                if (sd == null) continue;
+                string rawLabel = sd.ContainsKey("label") && sd["label"] != null ? Convert.ToString(sd["label"]) : "";
+                string rawIcon = sd.ContainsKey("icon") && sd["icon"] != null ? Convert.ToString(sd["icon"]) : "";
+                object colorValue = sd.ContainsKey("color") ? sd["color"] : null;
+                string label;
+                string icon;
+                int color;
+                if (ProgramsHelper.NormalizeButtonStyle(rawLabel, rawIcon, colorValue, out label, out icon, out color) != null) continue;
+                ButtonStyle style = new ButtonStyle();
+                style.Label = label;
+                style.Icon = icon;
+                style.Color = color;
+                cfg.PowerButtonStyles[kv.Key] = style;
+            }
         }
 
         private static void LoadPrograms(ServerConfig cfg, object rawPrograms)

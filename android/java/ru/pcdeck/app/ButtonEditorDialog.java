@@ -36,6 +36,7 @@ public class ButtonEditorDialog extends SheetDialog {
     private static final String DEFAULT_ICON = "⚡";
 
     private final DeckButton editing;
+    private final boolean serverButton;
     private final Listener listener;
 
     private EditText etLabel;
@@ -48,6 +49,7 @@ public class ButtonEditorDialog extends SheetDialog {
     private View paramsAppHotkey;
     private View paramsHotkey;
     private TextView actionHint;
+    private TextView actionLabel;
     private TextView editorTitle;
     private FrameLayout previewWrap;
     private HorizontalScrollView iconScroll;
@@ -71,9 +73,10 @@ public class ButtonEditorDialog extends SheetDialog {
     private boolean colorTouched = false;
     private boolean binding = false;
 
-    public ButtonEditorDialog(Context c, DeckButton button, Listener l) {
+    public ButtonEditorDialog(Context c, DeckButton button, boolean serverButton, Listener l) {
         super(c, 0.93f);
         this.editing = button;
+        this.serverButton = serverButton;
         this.listener = l;
     }
 
@@ -97,7 +100,11 @@ public class ButtonEditorDialog extends SheetDialog {
         editorTitle.setText(editing != null ? "Изменить кнопку" : "Новая кнопка");
         View btnDelete = findViewById(R.id.btnDelete);
         btnDelete.setBackground(Ui.buttonBg(ctx, Ui.BTN_GHOST));
-        btnDelete.setVisibility(editing != null ? View.VISIBLE : View.GONE);
+        btnDelete.setVisibility(editing != null && !serverButton ? View.VISIBLE : View.GONE);
+        if (serverButton) {
+            actionLabel.setVisibility(View.GONE);
+            spAction.setVisibility(View.GONE);
+        }
 
         int specIdx;
         if (editing != null) {
@@ -216,6 +223,7 @@ public class ButtonEditorDialog extends SheetDialog {
         paramsAppHotkey = findViewById(R.id.paramsAppHotkey);
         paramsHotkey = findViewById(R.id.paramsHotkey);
         actionHint = findViewById(R.id.actionHint);
+        actionLabel = findViewById(R.id.tvActionLabel);
         editorTitle = findViewById(R.id.editorTitle);
         previewWrap = findViewById(R.id.previewWrap);
         iconScroll = findViewById(R.id.iconScroll);
@@ -461,11 +469,18 @@ public class ButtonEditorDialog extends SheetDialog {
             }
         }
         binding = false;
-        paramsRun.setVisibility(spec.paramKind == ActionCatalog.KIND_RUN ? View.VISIBLE : View.GONE);
-        paramsAppHotkey.setVisibility(spec.paramKind == ActionCatalog.KIND_APP_HOTKEY ? View.VISIBLE : View.GONE);
-        boolean keys = spec.paramKind == ActionCatalog.KIND_HOTKEY || spec.paramKind == ActionCatalog.KIND_APP_HOTKEY;
-        paramsHotkey.setVisibility(keys ? View.VISIBLE : View.GONE);
-        actionHint.setText(spec.hint);
+        if (serverButton) {
+            paramsRun.setVisibility(View.GONE);
+            paramsAppHotkey.setVisibility(View.GONE);
+            paramsHotkey.setVisibility(View.GONE);
+            actionHint.setText("Кнопка с компьютера: можно изменить название, иконку и цвет. Действие и параметры заданы на ПК.");
+        } else {
+            paramsRun.setVisibility(spec.paramKind == ActionCatalog.KIND_RUN ? View.VISIBLE : View.GONE);
+            paramsAppHotkey.setVisibility(spec.paramKind == ActionCatalog.KIND_APP_HOTKEY ? View.VISIBLE : View.GONE);
+            boolean keys = spec.paramKind == ActionCatalog.KIND_HOTKEY || spec.paramKind == ActionCatalog.KIND_APP_HOTKEY;
+            paramsHotkey.setVisibility(keys ? View.VISIBLE : View.GONE);
+            actionHint.setText(spec.hint);
+        }
         updateModChips();
         updatePreview();
     }
@@ -476,8 +491,14 @@ public class ButtonEditorDialog extends SheetDialog {
         if (label.length() == 0) label = "Кнопка";
         TileView t = new TileView(getContext(), false, selectedIcon, label, selectedColor);
         t.prepareAsPreview();
+        boolean isVol = currentSpec != null && ActionCatalog.isVolumeAction(currentSpec.action);
+        if (isVol) {
+            t.setVolumeMode(true);
+            t.setVolumeState(68, false, false);
+        }
         int w = Ui.dp(getContext(), 112);
         int h = Math.round(w * 1.08f);
+        if (isVol) w = w * 2 + Ui.dp(getContext(), 11);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h, Gravity.CENTER);
         previewWrap.removeAllViews();
         previewWrap.addView(t, lp);
@@ -488,6 +509,20 @@ public class ButtonEditorDialog extends SheetDialog {
         if (label.length() == 0) {
             toast("Введите название кнопки");
             etLabel.requestFocus();
+            return;
+        }
+        if (serverButton) {
+            if (editing == null) return;
+            DeckButton btn = new DeckButton();
+            btn.id = editing.id;
+            btn.label = label;
+            btn.icon = selectedIcon;
+            btn.color = selectedColor;
+            btn.specId = editing.specId;
+            btn.action = editing.action;
+            btn.params = editing.params;
+            listener.onSaved(btn);
+            dismiss();
             return;
         }
         ActionCatalog.Spec spec = currentSpec;

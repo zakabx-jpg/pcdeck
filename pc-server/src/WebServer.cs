@@ -17,7 +17,9 @@ namespace PcDeck
     {
         public event Action<string> LogMessage;
         public event Action<int> AuthCountChanged;
+        public event Action ProgramsEdited;
         public ThemeSetHandler ThemeSetter;
+        public Action ProgramsBroadcaster;
 
         private readonly ServerConfig config;
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -176,6 +178,12 @@ namespace PcDeck
         {
             Action<int> handler = AuthCountChanged;
             if (handler != null) handler(AuthCount);
+        }
+
+        private void RaiseProgramsEdited()
+        {
+            Action handler = ProgramsEdited;
+            if (handler != null) handler();
         }
 
         private void TouchSession(string clientId, string device, string remote)
@@ -423,7 +431,7 @@ namespace PcDeck
                     ok["ok"] = true;
                     ok["pc"] = Environment.MachineName;
                     ok["version"] = UpdateChecker.CurrentVersion;
-                    ok["programs"] = ProgramsHelper.ClientButtons(config.SnapshotPrograms());
+                    ok["programs"] = ProgramsHelper.ClientButtons(config.SnapshotPrograms(), config.SnapshotPowerButtonStyles());
                     ok["theme"] = Themes.CurrentId;
                     SendJson(stream, client, "200 OK", ok);
                     return;
@@ -452,6 +460,35 @@ namespace PcDeck
                     return;
                 }
 
+                if (path == "/api/button")
+                {
+                    TouchSession(clientId, device, remote);
+                    string buttonId = GetStr(req, "id").Trim();
+                    string label;
+                    string icon;
+                    int color;
+                    object rawColor = req.ContainsKey("color") ? req["color"] : null;
+                    string error = ProgramsHelper.NormalizeButtonStyle(GetStr(req, "label"), GetStr(req, "icon"), rawColor, out label, out icon, out color);
+                    if (error == null && !config.UpdateButtonStyle(buttonId, label, icon, color)) error = "Кнопка не найдена";
+                    if (error != null)
+                    {
+                        SendJson(stream, client, "200 OK", ErrorObj(error));
+                        return;
+                    }
+                    Action broadcaster = ProgramsBroadcaster;
+                    if (broadcaster != null)
+                    {
+                        try { broadcaster(); } catch { }
+                    }
+                    RaiseProgramsEdited();
+                    Log("Кнопка изменена: " + label + " — " + device + " (веб)");
+                    Dictionary<string, object> okBtn = new Dictionary<string, object>();
+                    okBtn["ok"] = true;
+                    okBtn["programs"] = ProgramsHelper.ClientButtons(config.SnapshotPrograms(), config.SnapshotPowerButtonStyles());
+                    SendJson(stream, client, "200 OK", okBtn);
+                    return;
+                }
+
                 if (path == "/api/action")
                 {
                     TouchSession(clientId, device, remote);
@@ -465,10 +502,18 @@ namespace PcDeck
                     Dictionary<string, object> res = new Dictionary<string, object>();
                     try
                     {
-                        string message = WinActions.Execute(action, prms);
+                        Dictionary<string, object> extra;
+                        string message = WinActions.Execute(action, prms, out extra);
                         res["ok"] = true;
+                        if (extra != null)
+                        {
+                            foreach (KeyValuePair<string, object> kv in extra) res[kv.Key] = kv.Value;
+                        }
                         if (!string.IsNullOrEmpty(message)) res["message"] = message;
-                        Log("• " + action + " — " + device + " (веб)");
+                        if (!string.Equals((action ?? "").Trim(), "volume", StringComparison.OrdinalIgnoreCase))
+                        {
+                            Log("• " + action + " — " + device + " (веб)");
+                        }
                     }
                     catch (ActionFailedException aex)
                     {

@@ -113,19 +113,23 @@ namespace PcDeck
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool LockWorkStation();
 
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wParam, IntPtr lParam, uint flags, uint timeout, out UIntPtr result);
-
         public static string Execute(string action, Dictionary<string, object> p)
+        {
+            Dictionary<string, object> extra;
+            return Execute(action, p, out extra);
+        }
+
+        public static string Execute(string action, Dictionary<string, object> p, out Dictionary<string, object> extra)
         {
             lock (ExecuteLock)
             {
-                return ExecuteCore(action, p);
+                return ExecuteCore(action, p, out extra);
             }
         }
 
-        private static string ExecuteCore(string action, Dictionary<string, object> p)
+        private static string ExecuteCore(string action, Dictionary<string, object> p, out Dictionary<string, object> extra)
         {
+            extra = null;
             if (string.IsNullOrEmpty(action)) throw new ActionFailedException("Не указано действие");
             switch (action.Trim().ToLowerInvariant())
             {
@@ -148,11 +152,10 @@ namespace PcDeck
                     return null;
                 case "media":
                     return Media(GetString(p, "command"));
+                case "volume":
+                    return Volume(p, out extra);
                 case "lock":
                     if (!LockWorkStation()) throw new ActionFailedException("Не удалось заблокировать компьютер");
-                    return null;
-                case "monitor_off":
-                    MonitorOff();
                     return null;
                 case "power":
                     return Power(GetString(p, "command"));
@@ -184,6 +187,60 @@ namespace PcDeck
         {
             if (p == null || !p.ContainsKey(key) || p[key] == null) return "";
             return Convert.ToString(p[key]);
+        }
+
+        private static int GetInt(Dictionary<string, object> p, string key, int fallback)
+        {
+            if (p == null || !p.ContainsKey(key) || p[key] == null) return fallback;
+            try
+            {
+                object v = p[key];
+                if (v is int) return (int)v;
+                if (v is long) return (int)(long)v;
+                if (v is double) return (int)Math.Round((double)v);
+                if (v is decimal) return (int)Math.Round((decimal)v);
+                int n;
+                if (int.TryParse(Convert.ToString(v), out n)) return n;
+                double d;
+                if (double.TryParse(Convert.ToString(v), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out d)) return (int)Math.Round(d);
+            }
+            catch
+            {
+            }
+            return fallback;
+        }
+
+        private static string Volume(Dictionary<string, object> p, out Dictionary<string, object> extra)
+        {
+            extra = null;
+            string command = (GetString(p, "command") ?? "").Trim().ToLowerInvariant();
+            int volume;
+            bool muted;
+            if (command.Length == 0 || command == "get")
+            {
+                CoreAudio.GetState(out volume, out muted);
+            }
+            else if (command == "set")
+            {
+                int level = GetInt(p, "level", -1);
+                if (level < 0) throw new ActionFailedException("Не указан уровень громкости");
+                if (level > 100) level = 100;
+                CoreAudio.SetLevel(level, out volume, out muted);
+            }
+            else if (command == "mute")
+            {
+                CoreAudio.ToggleMute(out volume, out muted);
+            }
+            else
+            {
+                throw new ActionFailedException("Неизвестная команда громкости: " + command);
+            }
+            Dictionary<string, object> data = new Dictionary<string, object>();
+            data["volume"] = volume;
+            data["muted"] = muted;
+            extra = data;
+            return null;
         }
 
         private static Dictionary<string, int> BuildKeyMap()
@@ -451,12 +508,6 @@ namespace PcDeck
             }
             RequireInput(PressHotkey(new string[] { "win" }, "D"));
             return null;
-        }
-
-        private static void MonitorOff()
-        {
-            UIntPtr result;
-            SendMessageTimeout(new IntPtr(0xFFFF), 0x0112, new UIntPtr(0xF170), new IntPtr(2), 0x0002, 1000, out result);
         }
 
         private static string Power(string command)

@@ -9,6 +9,7 @@ import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.view.DragEvent;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
@@ -19,6 +20,8 @@ import android.widget.ImageButton;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -55,6 +58,62 @@ public class MainActivity extends Activity implements DeckClient.Listener {
     private ConnectionDialog connectDialog;
     private ThemeDialog themeDialog;
 
+    private final List<TileView> volumeTiles = new ArrayList<>();
+    private int volumeLevel = 50;
+    private boolean volumeMuted = false;
+    private boolean volumeKnown = false;
+    private boolean volumeDragging = false;
+    private boolean volumeSetInFlight = false;
+    private boolean volumeGetInFlight = false;
+    private boolean volumeMuteInFlight = false;
+    private boolean volumeMuteQueued = false;
+    private Integer volumePendingLevel = null;
+    private boolean volumeFlushTimerPending = false;
+    private long volumeLastSetAt = 0L;
+    private long volumeLastErrorAt = 0L;
+    private int volumeGestureSeq = 0;
+    private boolean resumed = false;
+
+    private final Runnable volumeFlushRunnable = new Runnable() {
+        @Override
+        public void run() {
+            volumeFlushTimerPending = false;
+            if (!volumeSetInFlight) flushVolumeSet();
+        }
+    };
+
+    private final Runnable volumePollRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!resumed) return;
+            if (client == null || client.getState() != DeckClient.State.CONNECTED) return;
+            requestVolumeGet();
+            if (dragHandler != null && resumed) dragHandler.postDelayed(this, 5000L);
+        }
+    };
+
+    private final TileView.VolumeListener volumeListener = new TileView.VolumeListener() {
+        @Override
+        public boolean onVolumeSwipeStart(TileView tile) {
+            return handleVolumeSwipeStart();
+        }
+
+        @Override
+        public void onVolumeSwipeMove(TileView tile, int level) {
+            handleVolumeSwipeMove(level);
+        }
+
+        @Override
+        public void onVolumeSwipeEnd(TileView tile, int level) {
+            handleVolumeSwipeEnd(level);
+        }
+
+        @Override
+        public void onVolumeSwipeOffline(TileView tile) {
+            volumeOfflineNotice();
+        }
+    };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         store = new ButtonStore(this);
@@ -69,6 +128,12 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         buttons.addAll(store.loadButtons());
         serverButtons.addAll(store.loadServerButtons());
         tileOrder.addAll(store.loadOrder());
+        int savedVol = store.getVolumeLevel();
+        if (savedVol >= 0) {
+            volumeLevel = clampVolume(savedVol);
+            volumeMuted = store.getVolumeMuted();
+            volumeKnown = true;
+        }
         dragHandler = new Handler();
 
         root = findViewById(R.id.root);
@@ -204,6 +269,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
 
     private void renderGrid() {
         grid.removeAllViews();
+        volumeTiles.clear();
         List<DeckButton> ordered = buildOrderedTiles();
         displayedButtons.clear();
         displayedButtons.addAll(ordered);
@@ -211,16 +277,24 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         for (DeckButton b : serverButtons) serverIds.add(b.id);
         for (final DeckButton b : ordered) {
             final boolean fromServer = serverIds.contains(b.id);
+            final boolean isVol = ActionCatalog.isVolumeButton(b);
             final TileView tile = new TileView(this, false, b.icon, b.label, b.color);
             tile.setEditing(editMode);
-            tile.setEditBadge(editMode && !fromServer);
+            tile.setEditBadge(editMode);
+            if (isVol) {
+                tile.setVolumeMode(true);
+                tile.setVolumeState(volumeLevel, volumeMuted, false);
+                tile.setVolumeListener(volumeListener);
+                volumeTiles.add(tile);
+            }
             if (b.id != null && b.id.equals(draggingId)) tile.setAlpha(0.25f);
             tile.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     if (editMode) {
-                        if (fromServer) toast("Кнопка с компьютера — измените её в PC Deck Server");
-                        else openEditor(b);
+                        openEditor(b, fromServer);
+                    } else if (isVol) {
+                        handleVolumeTap(tile);
                     } else {
                         triggerAction(b, tile);
                     }
@@ -233,11 +307,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
                         startTileDrag(tile, b.id);
                         return true;
                     }
-                    if (fromServer) {
-                        toast("Кнопка с компьютера — измените её в PC Deck Server");
-                        return true;
-                    }
-                    openEditor(b);
+                    openEditor(b, fromServer);
                     return true;
                 }
             });
@@ -248,7 +318,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
             add.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    openEditor(null);
+                    openEditor(null, false);
                 }
             });
             grid.addView(add);
@@ -384,25 +454,25 @@ public class MainActivity extends Activity implements DeckClient.Listener {
 
     private int tileIndexAt(float x, float y) {
         int count = displayedButtons.size();
-        if (count <= 0 || grid.getChildCount() == 0) return -1;
-        int cols = grid.getColumnCount();
-        if (cols < 1) cols = 1;
-        View first = grid.getChildAt(0);
-        int childW = first.getWidth();
-        int childH = first.getHeight();
-        if (childW <= 0 || childH <= 0) return -1;
-        int gap = grid.getGapPx();
-        float gx = x - grid.getPaddingLeft();
-        float gy = y - grid.getPaddingTop();
-        int col = (int) Math.floor((gx + gap / 2f) / (childW + gap));
-        int row = (int) Math.floor((gy + gap / 2f) / (childH + gap));
-        if (row < 0) row = 0;
-        if (col < 0) col = 0;
-        if (col >= cols) col = cols - 1;
-        int idx = row * cols + col;
-        if (idx < 0) idx = 0;
-        if (idx >= count) idx = count - 1;
-        return idx;
+        int children = grid.getChildCount();
+        if (count <= 0 || children == 0) return -1;
+        int limit = Math.min(count, children);
+        int best = -1;
+        float bestDist = Float.MAX_VALUE;
+        for (int i = 0; i < limit; i++) {
+            View ch = grid.getChildAt(i);
+            if (x >= ch.getLeft() && x <= ch.getRight() && y >= ch.getTop() && y <= ch.getBottom()) return i;
+            float cx = (ch.getLeft() + ch.getRight()) / 2f;
+            float cy = (ch.getTop() + ch.getBottom()) / 2f;
+            float dx = x - cx;
+            float dy = y - cy;
+            float dist = dx * dx + dy * dy;
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = i;
+            }
+        }
+        return best;
     }
 
     private void moveDraggedTo(int target) {
@@ -464,6 +534,279 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         });
     }
 
+    private static int clampVolume(int v) {
+        if (v < 0) return 0;
+        if (v > 100) return 100;
+        return v;
+    }
+
+    private static boolean volumeStateIn(JSONObject data) {
+        return data != null && data.has("volume") && !data.isNull("volume");
+    }
+
+    private static JSONObject volumeParams(String command, Integer level) {
+        JSONObject p = new JSONObject();
+        try {
+            p.put("command", command);
+            if (level != null) p.put("level", level.intValue());
+        } catch (Exception ignored) {
+        }
+        return p;
+    }
+
+    private boolean hasVolumeTile() {
+        return !volumeTiles.isEmpty();
+    }
+
+    private void saveVolumeState() {
+        if (store != null && volumeKnown) store.saveVolumeState(volumeLevel, volumeMuted);
+    }
+
+    private void updateAllVolumeTiles(boolean animate) {
+        for (TileView t : volumeTiles) t.setVolumeState(volumeLevel, volumeMuted, animate);
+    }
+
+    private void applyVolumeServer(int level, boolean muted, boolean animate) {
+        boolean wasKnown = volumeKnown;
+        int lv = clampVolume(level);
+        boolean changed = (lv != volumeLevel) || (muted != volumeMuted);
+        volumeLevel = lv;
+        volumeMuted = muted;
+        volumeKnown = true;
+        if (changed || !wasKnown) saveVolumeState();
+        updateAllVolumeTiles(animate);
+    }
+
+    private void volumeOfflineNotice() {
+        if (store.getHost().isEmpty()) {
+            openConnectDialog(null);
+            return;
+        }
+        toast("Нет связи с ПК");
+        if (client != null && client.getState() == DeckClient.State.DISCONNECTED) client.reconnectNow();
+    }
+
+    private void volumeActionError(String msg) {
+        long now = SystemClock.uptimeMillis();
+        if (now - volumeLastErrorAt < 1400L) return;
+        volumeLastErrorAt = now;
+        toast(msg != null && msg.length() > 0 ? msg : "Не удалось изменить громкость");
+    }
+
+    private void volumeRequestFailed() {
+        long now = SystemClock.uptimeMillis();
+        if (now - volumeLastErrorAt >= 1400L) {
+            volumeLastErrorAt = now;
+            toast("Нет связи с ПК");
+        }
+        if (client != null && client.getState() == DeckClient.State.DISCONNECTED) client.reconnectNow();
+    }
+
+    private void requestVolumeGet() {
+        if (!resumed || isFinishing() || isDestroyed()) return;
+        if (client == null || client.getState() != DeckClient.State.CONNECTED) return;
+        if (volumeDragging || volumeGetInFlight || volumeSetInFlight || volumeMuteInFlight) return;
+        if (!hasVolumeTile()) return;
+        volumeGetInFlight = true;
+        final int seq = volumeGestureSeq;
+        client.sendAction("volume", volumeParams("get", null), new DeckClient.ActionCallback() {
+            @Override
+            public void onResult(boolean ok, String message, String error) {
+                onResult(ok, message, error, null);
+            }
+
+            @Override
+            public void onResult(boolean ok, String message, String error, JSONObject data) {
+                volumeGetInFlight = false;
+                if (!ok) {
+                    if (data == null) volumeRequestFailed();
+                    return;
+                }
+                if (!volumeStateIn(data)) return;
+                if (seq != volumeGestureSeq || volumeDragging || volumePendingLevel != null
+                        || volumeSetInFlight || volumeMuteInFlight) return;
+                applyVolumeServer(data.optInt("volume", volumeLevel),
+                        data.optBoolean("muted", volumeMuted), true);
+            }
+        });
+    }
+
+    private void flushVolumeSet() {
+        volumeFlushTimerPending = false;
+        if (dragHandler != null) dragHandler.removeCallbacks(volumeFlushRunnable);
+        Integer pending = volumePendingLevel;
+        if (pending == null) return;
+        if (client == null || client.getState() != DeckClient.State.CONNECTED) {
+            volumePendingLevel = null;
+            return;
+        }
+        if (volumeSetInFlight) return;
+        final int lv = clampVolume(pending.intValue());
+        volumePendingLevel = null;
+        volumeSetInFlight = true;
+        volumeLastSetAt = SystemClock.uptimeMillis();
+        final int seq = volumeGestureSeq;
+        client.sendAction("volume", volumeParams("set", Integer.valueOf(lv)), new DeckClient.ActionCallback() {
+            @Override
+            public void onResult(boolean ok, String message, String error) {
+                onResult(ok, message, error, null);
+            }
+
+            @Override
+            public void onResult(boolean ok, String message, String error, JSONObject data) {
+                volumeSetInFlight = false;
+                if (!ok) {
+                    if (data == null) volumeRequestFailed();
+                    else volumeActionError(error);
+                    if (volumePendingLevel != null) flushVolumeSet();
+                    return;
+                }
+                if (!volumeDragging && volumePendingLevel == null && !volumeSetInFlight
+                        && seq == volumeGestureSeq && volumeStateIn(data)) {
+                    applyVolumeServer(data.optInt("volume", volumeLevel),
+                            data.optBoolean("muted", volumeMuted), true);
+                }
+                if (volumePendingLevel != null) flushVolumeSet();
+            }
+        });
+    }
+
+    private void scheduleVolumeSet(int level, boolean immediate) {
+        volumePendingLevel = Integer.valueOf(clampVolume(level));
+        if (dragHandler == null) {
+            if (!volumeSetInFlight) flushVolumeSet();
+            return;
+        }
+        if (immediate) {
+            dragHandler.removeCallbacks(volumeFlushRunnable);
+            volumeFlushTimerPending = false;
+            if (!volumeSetInFlight) flushVolumeSet();
+            return;
+        }
+        if (volumeSetInFlight || volumeFlushTimerPending) return;
+        long wait = 75L - (SystemClock.uptimeMillis() - volumeLastSetAt);
+        if (wait <= 0L) {
+            flushVolumeSet();
+            return;
+        }
+        volumeFlushTimerPending = true;
+        dragHandler.postDelayed(volumeFlushRunnable, wait);
+    }
+
+    private boolean handleVolumeSwipeStart() {
+        if (client == null || client.getState() != DeckClient.State.CONNECTED) return false;
+        volumeDragging = true;
+        volumeGestureSeq++;
+        volumePendingLevel = null;
+        if (dragHandler != null) dragHandler.removeCallbacks(volumeFlushRunnable);
+        volumeFlushTimerPending = false;
+        return true;
+    }
+
+    private void handleVolumeSwipeMove(int level) {
+        if (!volumeDragging) return;
+        int lv = clampVolume(level);
+        boolean changed = lv != volumeLevel;
+        boolean wasMuted = volumeMuted;
+        if (lv > 0 && volumeMuted) volumeMuted = false;
+        if (changed || wasMuted != volumeMuted) {
+            volumeLevel = lv;
+            volumeKnown = true;
+            saveVolumeState();
+            updateAllVolumeTiles(true);
+        }
+        scheduleVolumeSet(lv, false);
+    }
+
+    private void handleVolumeSwipeEnd(int level) {
+        if (!volumeDragging) return;
+        volumeDragging = false;
+        volumeGestureSeq++;
+        int lv = clampVolume(level);
+        boolean changed = lv != volumeLevel;
+        boolean wasMuted = volumeMuted;
+        if (lv > 0 && volumeMuted) volumeMuted = false;
+        if (changed || wasMuted != volumeMuted) {
+            volumeLevel = lv;
+            volumeKnown = true;
+            saveVolumeState();
+            updateAllVolumeTiles(true);
+        }
+        scheduleVolumeSet(lv, true);
+    }
+
+    private void sendVolumeMute(final int seq) {
+        if (client == null || client.getState() != DeckClient.State.CONNECTED) {
+            volumeMuteInFlight = false;
+            volumeMuteQueued = false;
+            return;
+        }
+        volumeMuteInFlight = true;
+        client.sendAction("volume", volumeParams("mute", null), new DeckClient.ActionCallback() {
+            @Override
+            public void onResult(boolean ok, String message, String error) {
+                onResult(ok, message, error, null);
+            }
+
+            @Override
+            public void onResult(boolean ok, String message, String error, JSONObject data) {
+                volumeMuteInFlight = false;
+                if (!ok) {
+                    volumeMuteQueued = false;
+                    if (data == null) {
+                        volumeRequestFailed();
+                    } else {
+                        volumeActionError(error);
+                        requestVolumeGet();
+                    }
+                    return;
+                }
+                if (volumeMuteQueued) {
+                    volumeMuteQueued = false;
+                    sendVolumeMute(volumeGestureSeq);
+                    return;
+                }
+                if (!volumeDragging && !volumeSetInFlight && volumePendingLevel == null
+                        && seq == volumeGestureSeq && volumeStateIn(data)) {
+                    applyVolumeServer(data.optInt("volume", volumeLevel),
+                            data.optBoolean("muted", volumeMuted), true);
+                }
+            }
+        });
+    }
+
+    private void handleVolumeTap(final TileView tile) {
+        if (client == null || client.getState() != DeckClient.State.CONNECTED) {
+            volumeOfflineNotice();
+            return;
+        }
+        volumeGestureSeq++;
+        volumeMuted = !volumeMuted;
+        volumeKnown = true;
+        saveVolumeState();
+        updateAllVolumeTiles(true);
+        tile.pulse();
+        tile.startVolumeFx();
+        tile.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        if (volumeMuteInFlight) {
+            volumeMuteQueued = true;
+        } else {
+            sendVolumeMute(volumeGestureSeq);
+        }
+    }
+
+    private void startVolumePolling() {
+        if (dragHandler == null) return;
+        dragHandler.removeCallbacks(volumePollRunnable);
+        if (resumed && client != null && client.getState() == DeckClient.State.CONNECTED) {
+            dragHandler.postDelayed(volumePollRunnable, 5000L);
+        }
+    }
+
+    private void stopVolumePolling() {
+        if (dragHandler != null) dragHandler.removeCallbacks(volumePollRunnable);
+    }
+
     private void toggleEditMode(boolean on) {
         editMode = on;
         btnEdit.setImageResource(editMode ? R.drawable.ic_check : R.drawable.ic_edit);
@@ -473,10 +816,23 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         renderGrid();
     }
 
-    private void openEditor(DeckButton b) {
-        ButtonEditorDialog d = new ButtonEditorDialog(this, b, new ButtonEditorDialog.Listener() {
+    private void openEditor(DeckButton b, final boolean fromServer) {
+        ButtonEditorDialog d = new ButtonEditorDialog(this, b, fromServer, new ButtonEditorDialog.Listener() {
             @Override
             public void onSaved(DeckButton button) {
+                if (fromServer) {
+                    client.sendEditButton(button, new DeckClient.ActionCallback() {
+                        @Override
+                        public void onResult(boolean ok, String message, String error) {
+                            if (ok) {
+                                toast(message != null && message.length() > 0 ? message : "Кнопка сохранена");
+                            } else {
+                                toast(error != null && error.length() > 0 ? error : "Не удалось сохранить кнопку");
+                            }
+                        }
+                    });
+                    return;
+                }
                 int idx = -1;
                 for (int i = 0; i < buttons.size(); i++) {
                     if (buttons.get(i).id.equals(button.id)) {
@@ -490,6 +846,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
                 store.saveButtons(buttons);
                 renderGrid();
                 toast(added ? "Кнопка добавлена" : "Кнопка сохранена");
+                if (ActionCatalog.isVolumeButton(button)) requestVolumeGet();
             }
 
             @Override
@@ -564,6 +921,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
 
     @Override
     public void onStateChanged(DeckClient.State state, String detail) {
+        if (state != DeckClient.State.CONNECTED) stopVolumePolling();
         switch (state) {
             case CONNECTED: {
                 statusDot.setBackgroundResource(R.drawable.dot_online);
@@ -573,6 +931,8 @@ public class MainActivity extends Activity implements DeckClient.Listener {
                 if (pc.length() > 0) store.savePcName(pc);
                 offlineBanner.setVisibility(View.GONE);
                 authDialogShown = false;
+                requestVolumeGet();
+                startVolumePolling();
                 break;
             }
             case CONNECTING: {
@@ -600,6 +960,9 @@ public class MainActivity extends Activity implements DeckClient.Listener {
             default: {
                 updateDisconnectedUi();
                 authDialogShown = false;
+                volumePendingLevel = null;
+                volumeFlushTimerPending = false;
+                if (dragHandler != null) dragHandler.removeCallbacks(volumeFlushRunnable);
                 break;
             }
         }
@@ -608,7 +971,11 @@ public class MainActivity extends Activity implements DeckClient.Listener {
     @Override
     public void onProgramsChanged(List<DeckButton> programs) {
         serverButtons.clear();
-        if (programs != null) serverButtons.addAll(programs);
+        if (programs != null) {
+            for (DeckButton b : programs) {
+                if (b != null && !ButtonStore.isRemovedButton(b)) serverButtons.add(b);
+            }
+        }
         store.saveServerButtons(serverButtons);
         renderGrid();
     }
@@ -626,15 +993,22 @@ public class MainActivity extends Activity implements DeckClient.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         if (backdrop != null) backdrop.setRunning(true);
-        if (client != null && store != null && !store.getHost().isEmpty()
-                && client.getState() == DeckClient.State.DISCONNECTED) {
-            client.reconnectNow();
+        if (client != null && store != null && !store.getHost().isEmpty()) {
+            if (client.getState() == DeckClient.State.DISCONNECTED) {
+                client.reconnectNow();
+            } else if (client.getState() == DeckClient.State.CONNECTED) {
+                requestVolumeGet();
+                startVolumePolling();
+            }
         }
     }
 
     @Override
     protected void onPause() {
+        resumed = false;
+        stopVolumePolling();
         if (backdrop != null) backdrop.setRunning(false);
         super.onPause();
     }

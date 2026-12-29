@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Windows.Forms;
@@ -418,7 +419,7 @@ namespace PcDeck
         private readonly MainForm form;
         private Icon icon;
         private readonly List<Icon> retiredIcons = new List<Icon>();
-        private List<ToolStripMenuItem> themeItems = new List<ToolStripMenuItem>();
+        private SettingsDialog settingsDialog;
         private NotifyIcon tray;
         private bool exiting;
         private bool balloonShown;
@@ -427,7 +428,14 @@ namespace PcDeck
         private bool updateFound;
         private string balloonUrl;
         private bool balloonSelfUpdate;
+        private bool balloonApkUpdate;
         private UpdateInfo pendingUpdate;
+        private UpdateAsset pendingApkAsset;
+        private string pendingApkVersion = "";
+        private string pendingApkUrl = "";
+        private bool apkDownloading;
+        private FileSystemWatcher apkWatcher;
+        private Timer apkWatchTimer;
         private bool updating;
         private bool updatePromptOpen;
         private bool whatsNewShown;
@@ -446,13 +454,20 @@ namespace PcDeck
             web.LogMessage += delegate(string text) { form.AppendLog(text); };
             server.AuthCountChanged += delegate(int n) { UpdateAuthCount(); };
             web.AuthCountChanged += delegate(int n) { UpdateAuthCount(); };
+            server.ProgramsEdited += delegate { RefreshProgramsFromClient(); };
+            web.ProgramsEdited += delegate { RefreshProgramsFromClient(); };
+            web.ProgramsBroadcaster = delegate
+            {
+                try { System.Threading.ThreadPool.QueueUserWorkItem(delegate { server.BroadcastPrograms(); }); } catch { }
+            };
             form.ProgramsChanged += delegate
             {
                 System.Threading.ThreadPool.QueueUserWorkItem(delegate { server.BroadcastPrograms(); });
             };
             form.FormClosing += OnFormClosing;
             form.UpdateRequested += delegate { BeginSelfUpdate(); };
-            form.ThemeSelected += delegate(string id) { SelectTheme(id); };
+            form.ApkUpdateRequested += delegate { BeginApkDownload(); };
+            form.SettingsRequested += delegate { OpenSettings(); };
             server.ThemeSetter = ApplyThemeRequest;
             web.ThemeSetter = ApplyThemeRequest;
 
@@ -493,22 +508,10 @@ namespace PcDeck
                 menu.Items.Add("Перезапустить от администратора", null, delegate { RestartElevated(); });
             }
             menu.Items.Add("Проверить обновления", null, delegate { StartUpdateCheck(true); });
-            ToolStripMenuItem themeMenu = new ToolStripMenuItem("Тема");
-            themeMenu.ToolTipText = "Цветовая тема оформления PC Deck";
-            foreach (ThemePalette palette in Themes.All)
-            {
-                ToolStripMenuItem item = new ToolStripMenuItem(palette.Name);
-                item.Tag = palette.Id;
-                item.Checked = palette.Id == Themes.CurrentId;
-                item.Click += delegate(object sender, EventArgs e)
-                {
-                    ToolStripMenuItem clicked = sender as ToolStripMenuItem;
-                    if (clicked != null) SelectTheme(Convert.ToString(clicked.Tag));
-                };
-                themeMenu.DropDownItems.Add(item);
-                themeItems.Add(item);
-            }
-            menu.Items.Add(themeMenu);
+            ToolStripMenuItem settingsItem = new ToolStripMenuItem("Настройки…");
+            settingsItem.ToolTipText = "Запуск с Windows и тема оформления PC Deck";
+            settingsItem.Click += delegate { OpenSettings(); };
+            menu.Items.Add(settingsItem);
             menu.Items.Add(new ToolStripSeparator());
             askOnCloseItem = new ToolStripMenuItem("Спрашивать при закрытии");
             askOnCloseItem.Checked = config.CloseAction == ServerConfig.CloseAsk;
@@ -525,10 +528,136 @@ namespace PcDeck
             tray.BalloonTipClicked += delegate { OnBalloonClick(); };
             tray.Visible = true;
 
-            form.Shown += delegate { ShowWhatsNewOnStartup(); };
+            form.Shown += delegate { ShowWhatsNewOnStartup(); ShowApkNoticeOnStartup(); };
             form.Show();
             form.Activate();
             StartUpdateChecks();
+            StartApkWatcher();
+        }
+
+        private void ShowApkNoticeOnStartup()
+        {
+            if (exiting || form.IsDisposed) return;
+            bool configChanged;
+            ApkChange change = ApkUpdateTracker.ProcessStartup(config, out configChanged);
+            if (configChanged)
+            {
+                try { config.Save(); } catch { }
+            }
+            if (change != null) NotifyApkChange(change);
+        }
+
+        private void NotifyApkChange(ApkChange change)
+        {
+            if (change == null || exiting || form.IsDisposed) return;
+            string version = (change.Version ?? "").Trim();
+            string who = SelfUpdater.ApkFileName + (version.Length > 0 ? " (версия " + version + ")" : "");
+            string logText;
+            string balloonText;
+            if (change.FromUpdate)
+            {
+                logText = "APK обновлён: " + who + " сохранён рядом с программой — установите на Android-телефон";
+                balloonText = who + " сохранён рядом с программой. Установите его на Android-телефон.";
+            }
+            else
+            {
+                logText = "APK обновлён: " + SelfUpdater.ApkFileName + " рядом с программой изменён — установите на Android-телефон";
+                balloonText = "Файл " + SelfUpdater.ApkFileName + " рядом с программой обновлён. Установите его на Android-телефон.";
+            }
+            form.AppendLog(logText);
+            ShowBalloon(null, false, "APK обновлён", balloonText, ToolTipIcon.Info);
+        }
+
+        private void StartApkWatcher()
+        {
+            if (exiting) return;
+            try
+            {
+                string exe = SelfUpdater.ExecutablePath();
+                string dir = string.IsNullOrEmpty(exe) ? "" : Path.GetDirectoryName(exe);
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+                apkWatchTimer = new Timer();
+                apkWatchTimer.Interval = 1200;
+                apkWatchTimer.Tick += OnApkWatchTimerTick;
+                apkWatcher = new FileSystemWatcher(dir, SelfUpdater.ApkFileName);
+                apkWatcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime;
+                apkWatcher.Changed += OnApkFileEvent;
+                apkWatcher.Created += OnApkFileEvent;
+                apkWatcher.Renamed += OnApkFileRenamed;
+                apkWatcher.EnableRaisingEvents = true;
+            }
+            catch
+            {
+                StopApkWatcher();
+            }
+        }
+
+        private void StopApkWatcher()
+        {
+            if (apkWatcher != null)
+            {
+                try
+                {
+                    apkWatcher.EnableRaisingEvents = false;
+                    apkWatcher.Dispose();
+                }
+                catch
+                {
+                }
+                apkWatcher = null;
+            }
+            if (apkWatchTimer != null)
+            {
+                try { apkWatchTimer.Stop(); } catch { }
+            }
+        }
+
+        private void OnApkFileEvent(object sender, FileSystemEventArgs e)
+        {
+            ScheduleLocalApkCheckFromAnyThread();
+        }
+
+        private void OnApkFileRenamed(object sender, RenamedEventArgs e)
+        {
+            ScheduleLocalApkCheckFromAnyThread();
+        }
+
+        private void ScheduleLocalApkCheckFromAnyThread()
+        {
+            if (exiting || form == null || form.IsDisposed) return;
+            try
+            {
+                if (!form.IsHandleCreated) return;
+                form.BeginInvoke(new Action(ScheduleLocalApkCheck));
+            }
+            catch
+            {
+            }
+        }
+
+        private void ScheduleLocalApkCheck()
+        {
+            if (exiting || form == null || form.IsDisposed || apkWatchTimer == null) return;
+            apkWatchTimer.Stop();
+            apkWatchTimer.Start();
+        }
+
+        private void OnApkWatchTimerTick(object sender, EventArgs e)
+        {
+            if (apkWatchTimer != null) apkWatchTimer.Stop();
+            CheckLocalApkOnUi();
+        }
+
+        private void CheckLocalApkOnUi()
+        {
+            if (exiting || form == null || form.IsDisposed || updating || apkDownloading) return;
+            bool configChanged;
+            ApkChange change = ApkUpdateTracker.CheckLocal(config, out configChanged);
+            if (configChanged)
+            {
+                try { config.Save(); } catch { }
+            }
+            if (change != null) NotifyApkChange(change);
         }
 
         private void ShowWhatsNewOnStartup()
@@ -635,6 +764,7 @@ namespace PcDeck
             }
             exiting = true;
             StopUpdateTimer();
+            StopApkWatcher();
             server.Stop();
             web.Stop();
             if (tray != null) tray.Visible = false;
@@ -665,11 +795,6 @@ namespace PcDeck
             if (askOnCloseItem != null) askOnCloseItem.Checked = config.CloseAction == ServerConfig.CloseAsk;
         }
 
-        private void SelectTheme(string id)
-        {
-            ApplyThemeRequest(id, null);
-        }
-
         private bool ApplyThemeRequest(string id, string source)
         {
             if (exiting || form.IsDisposed || !form.IsHandleCreated) return false;
@@ -695,10 +820,6 @@ namespace PcDeck
             Themes.Apply(palette.Id);
             config.Theme = palette.Id;
             try { config.Save(); } catch { }
-            foreach (ToolStripMenuItem item in themeItems)
-            {
-                item.Checked = string.Equals(Convert.ToString(item.Tag), palette.Id, StringComparison.Ordinal);
-            }
             try
             {
                 Icon old = icon;
@@ -711,9 +832,45 @@ namespace PcDeck
             {
             }
             form.RefreshThemeUi();
+            if (settingsDialog != null) settingsDialog.SyncTheme(palette.Id);
             form.AppendLog(source == null ? "Тема изменена: " + palette.Name : "Тема изменена: " + palette.Name + " — " + source);
             System.Threading.ThreadPool.QueueUserWorkItem(delegate { server.BroadcastTheme(); });
             return true;
+        }
+
+        private void OpenSettings()
+        {
+            if (exiting || form == null || form.IsDisposed) return;
+            try
+            {
+                using (SettingsDialog dlg = new SettingsDialog(
+                    Themes.CurrentId,
+                    AutoStart.IsEnabled,
+                    delegate(bool enable) { return AutoStart.SetEnabled(enable); },
+                    delegate(string id) { return ApplyThemeRequest(id, "Настройки"); },
+                    delegate(string text) { form.AppendLog(text); }))
+                {
+                    dlg.Icon = icon;
+                    settingsDialog = dlg;
+                    if (form.Visible)
+                    {
+                        if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
+                        dlg.ShowDialog(form);
+                    }
+                    else
+                    {
+                        dlg.StartPosition = FormStartPosition.CenterScreen;
+                        dlg.ShowDialog();
+                    }
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                settingsDialog = null;
+            }
         }
 
         private void StartUpdateChecks()
@@ -737,6 +894,7 @@ namespace PcDeck
         {
             if (exiting) return;
             if (updating) return;
+            if (apkDownloading) return;
             if (updateChecking) return;
             if (updateFound && !manual) return;
             updateChecking = true;
@@ -760,7 +918,7 @@ namespace PcDeck
 
         private void OnUpdateResult(UpdateInfo info, bool manual)
         {
-            if (exiting || form.IsDisposed || updating) return;
+            if (exiting || form.IsDisposed || updating || apkDownloading) return;
             if (info == null) info = new UpdateInfo();
             if (!info.Ok)
             {
@@ -772,6 +930,7 @@ namespace PcDeck
                 }
                 return;
             }
+            CheckLocalApkOnUi();
             if (info.Available)
             {
                 updateFound = true;
@@ -791,8 +950,10 @@ namespace PcDeck
                     ShowBalloon(info.Url, false, "Доступна новая версия PC Deck " + info.Version,
                         "Нажмите, чтобы открыть страницу загрузки на GitHub.", ToolTipIcon.Info);
                 }
+                return;
             }
-            else if (manual)
+            bool apkAnnounced = HandleReleaseApk(info, manual);
+            if (!apkAnnounced && manual)
             {
                 form.AppendLog("Обновлений нет: установлена последняя версия " + UpdateChecker.CurrentVersion);
                 ShowBalloon(null, false, "Обновлений нет",
@@ -800,17 +961,77 @@ namespace PcDeck
             }
         }
 
+        private bool HandleReleaseApk(UpdateInfo info, bool manual)
+        {
+            if (info == null || info.ApkAsset == null || !info.ApkAsset.Usable) return false;
+            if (UpdateChecker.CompareVersions(info.Version, UpdateChecker.CurrentVersion) != 0) return false;
+            string remote = ApkUpdateTracker.NormalizeDigest(info.ApkAsset.Sha256);
+            if (remote.Length == 0) return false;
+            string local = ApkUpdateTracker.NormalizeDigest(config.ApkDigest);
+            string seen = ApkUpdateTracker.NormalizeDigest(config.ApkSeenDigest);
+            bool sameLocal = local.Length > 0 && string.Equals(remote, local, StringComparison.OrdinalIgnoreCase);
+            bool alreadySeen = string.Equals(remote, seen, StringComparison.OrdinalIgnoreCase);
+            if (sameLocal)
+            {
+                if (!alreadySeen)
+                {
+                    config.ApkSeenDigest = remote;
+                    try { config.Save(); } catch { }
+                }
+                return false;
+            }
+            string ver = info.Version ?? "";
+            string url = info.Url ?? "";
+            if (!alreadySeen)
+            {
+                config.ApkSeenDigest = remote;
+                try { config.Save(); } catch { }
+                pendingApkAsset = info.ApkAsset;
+                pendingApkVersion = ver;
+                pendingApkUrl = url;
+                form.ShowApkUpdateBanner(ver, url);
+                string title = ver.Length > 0 ? "Вышел новый APK " + ver : "Вышел новый APK";
+                form.AppendLog(title + " — нажмите «Скачать» в окне программы или в трее");
+                ShowApkBalloon(title, "Нажмите, чтобы скачать " + SelfUpdater.ApkFileName + " рядом с программой.");
+                return true;
+            }
+            if (manual)
+            {
+                pendingApkAsset = info.ApkAsset;
+                pendingApkVersion = ver;
+                pendingApkUrl = url;
+                form.ShowApkUpdateBanner(ver, url);
+                return true;
+            }
+            return false;
+        }
+
         private void ShowBalloon(string url, bool selfUpdate, string title, string text, ToolTipIcon icon)
         {
             balloonUrl = url;
             balloonSelfUpdate = selfUpdate && url != null;
+            balloonApkUpdate = false;
             if (tray == null) return;
             try { tray.ShowBalloonTip(url != null ? 8000 : 4000, title, text, icon); } catch { }
         }
 
+        private void ShowApkBalloon(string title, string text)
+        {
+            balloonUrl = "";
+            balloonSelfUpdate = false;
+            balloonApkUpdate = true;
+            if (tray == null) return;
+            try { tray.ShowBalloonTip(8000, title, text, ToolTipIcon.Info); } catch { }
+        }
+
         private void OnBalloonClick()
         {
-            if (balloonSelfUpdate)
+            if (balloonApkUpdate)
+            {
+                balloonApkUpdate = false;
+                BeginApkDownload();
+            }
+            else if (balloonSelfUpdate)
             {
                 balloonSelfUpdate = false;
                 BeginSelfUpdate();
@@ -823,7 +1044,7 @@ namespace PcDeck
 
         private void BeginSelfUpdate()
         {
-            if (exiting || updating || updatePromptOpen) return;
+            if (exiting || updating || updatePromptOpen || apkDownloading) return;
             UpdateInfo info = pendingUpdate;
             if (info == null || !SelfUpdater.CanSelfUpdate(info))
             {
@@ -856,9 +1077,19 @@ namespace PcDeck
                 {
                     updatePromptOpen = false;
                 }
+                if (!includeApk)
+                {
+                    string declinedDigest = ApkUpdateTracker.NormalizeDigest(info.ApkAsset.Sha256);
+                    if (declinedDigest.Length > 0)
+                    {
+                        config.ApkSeenDigest = declinedDigest;
+                        try { config.Save(); } catch { }
+                    }
+                }
             }
             updating = true;
             balloonSelfUpdate = false;
+            balloonApkUpdate = false;
             StopUpdateTimer();
             form.SetUpdateBusy(true, "Скачивание обновления " + info.Version + "… 0%", 0);
             form.AppendLog(includeApk
@@ -898,6 +1129,81 @@ namespace PcDeck
             ExitApp();
         }
 
+        private void OnApkDownloaded()
+        {
+            if (exiting) return;
+            apkDownloading = false;
+            string digest = pendingApkAsset != null ? ApkUpdateTracker.NormalizeDigest(pendingApkAsset.Sha256) : "";
+            if (digest.Length > 0)
+            {
+                config.ApkDigest = digest;
+                config.ApkSeenDigest = digest;
+                try { config.Save(); } catch { }
+            }
+            string ver = pendingApkVersion ?? "";
+            pendingApkAsset = null;
+            pendingApkVersion = "";
+            pendingApkUrl = "";
+            form.HideUpdateBanner();
+            ApkChange change = new ApkChange();
+            change.Digest = digest;
+            change.Version = ver;
+            change.FromUpdate = true;
+            NotifyApkChange(change);
+        }
+
+        private void OnApkDownloadFailed(string error)
+        {
+            if (exiting) return;
+            apkDownloading = false;
+            balloonApkUpdate = false;
+            form.SetUpdateFailed("Ошибка загрузки APK — скачать с GitHub");
+            form.AppendLog("Не удалось скачать " + SelfUpdater.ApkFileName + ": " + error);
+            string url = !string.IsNullOrEmpty(pendingApkUrl) ? pendingApkUrl : UpdateChecker.ReleasesPageUrl;
+            ShowBalloon(url, false, "Не удалось скачать APK",
+                "Скачайте новый APK вручную со страницы релиза на GitHub.", ToolTipIcon.Warning);
+        }
+
+        private void BeginApkDownload()
+        {
+            if (exiting || updating || apkDownloading) return;
+            UpdateAsset asset = pendingApkAsset;
+            if (asset == null || !asset.Usable)
+            {
+                OpenUrl(!string.IsNullOrEmpty(pendingApkUrl) ? pendingApkUrl : UpdateChecker.ReleasesPageUrl);
+                return;
+            }
+            apkDownloading = true;
+            balloonApkUpdate = false;
+            form.SetUpdateBusy(true, "Скачивание " + SelfUpdater.ApkFileName + "… 0%", 0);
+            form.AppendLog("Загрузка нового " + SelfUpdater.ApkFileName + "…");
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                string apkPath = "";
+                string error = "";
+                bool ok;
+                try
+                {
+                    ok = SelfUpdater.DownloadApk(asset, delegate(string text, int pct)
+                    {
+                        if (!form.IsDisposed) form.SetUpdateProgress(text, pct);
+                    }, out apkPath, out error);
+                }
+                catch (Exception ex)
+                {
+                    ok = false;
+                    error = ex.Message;
+                }
+                if (form.IsDisposed) return;
+                try
+                {
+                    if (ok) form.BeginInvoke(new Action(OnApkDownloaded));
+                    else form.BeginInvoke(new Action<string>(OnApkDownloadFailed), error);
+                }
+                catch { }
+            });
+        }
+
         private void OnSelfUpdateFailed(string error)
         {
             if (exiting) return;
@@ -919,6 +1225,12 @@ namespace PcDeck
         private void UpdateAuthCount()
         {
             form.UpdateAuthCount(server.AuthCount + web.AuthCount);
+        }
+
+        private void RefreshProgramsFromClient()
+        {
+            if (exiting || form == null || form.IsDisposed) return;
+            try { form.RefreshProgramsFromServer(); } catch { }
         }
 
         private void OpenWebUi()
@@ -993,6 +1305,7 @@ namespace PcDeck
         {
             exiting = true;
             StopUpdateTimer();
+            StopApkWatcher();
             server.Stop();
             web.Stop();
             if (tray != null)
@@ -1011,6 +1324,16 @@ namespace PcDeck
                 if (updateTimer != null)
                 {
                     try { updateTimer.Stop(); updateTimer.Dispose(); } catch { }
+                }
+                if (apkWatcher != null)
+                {
+                    try { apkWatcher.EnableRaisingEvents = false; apkWatcher.Dispose(); } catch { }
+                    apkWatcher = null;
+                }
+                if (apkWatchTimer != null)
+                {
+                    try { apkWatchTimer.Stop(); apkWatchTimer.Dispose(); } catch { }
+                    apkWatchTimer = null;
                 }
                 if (web != null) web.Dispose();
                 if (server != null) server.Dispose();
@@ -1099,8 +1422,7 @@ namespace PcDeck
         private MonoButton btnAddProgram;
         private MonoButton btnRemoveProgram;
         private TextBox txtLog;
-        private ContextMenuStrip themeMenu;
-        private bool themeHover;
+        private bool settingsHover;
         private Timer cursorTimer;
         private Timer backdropTimer;
         private ToolTip tips;
@@ -1117,6 +1439,7 @@ namespace PcDeck
         private bool updateVisible;
         private bool updateHover;
         private bool updateSelfUpdate;
+        private bool updateApkOnly;
         private bool updateBusy;
         private int updateProgress = -1;
         private string updateUrl = "";
@@ -1126,7 +1449,8 @@ namespace PcDeck
 
         public event Action ProgramsChanged;
         public event Action UpdateRequested;
-        public event Action<string> ThemeSelected;
+        public event Action ApkUpdateRequested;
+        public event Action SettingsRequested;
 
         public MainForm(ServerConfig cfg)
         {
@@ -1400,7 +1724,6 @@ namespace PcDeck
                 if (cursorTimer != null) { try { cursorTimer.Stop(); cursorTimer.Dispose(); } catch { } }
                 if (copyTimer != null) { try { copyTimer.Stop(); copyTimer.Dispose(); } catch { } }
                 if (tips != null) { try { tips.Dispose(); } catch { } }
-                if (themeMenu != null) { try { themeMenu.Dispose(); } catch { } themeMenu = null; }
                 if (backdropCache != null) { try { backdropCache.Dispose(); } catch { } backdropCache = null; }
                 if (qrBitmap != null) { try { qrBitmap.Dispose(); } catch { } qrBitmap = null; }
                 foreach (Font f in ownedFonts) { try { f.Dispose(); } catch { } }
@@ -1974,7 +2297,7 @@ namespace PcDeck
                 g.SmoothingMode = old;
             }
             DrawTracked(g, "ПУЛЬТ УПРАВЛЕНИЯ КОМПЬЮТЕРОМ С ТЕЛЕФОНА", fSub, Theme.Text2, MarginX, 48f, 1.1f);
-            DrawThemeButton(g);
+            DrawSettingsButton(g);
 
             if (updateVisible) DrawUpdateBanner(g);
 
@@ -1985,69 +2308,45 @@ namespace PcDeck
             DrawLogCard(g, dy);
         }
 
-        private Rectangle ThemeButtonRect
+        private Rectangle SettingsButtonRect
         {
-            get { return new Rectangle(MarginX + CardW - 156, 14, 156, 28); }
+            get { return new Rectangle(MarginX + CardW - 132, 14, 132, 28); }
         }
 
-        private void DrawThemeButton(Graphics g)
+        private void DrawSettingsButton(Graphics g)
         {
-            Rectangle r = ThemeButtonRect;
+            Rectangle r = SettingsButtonRect;
             SmoothingMode old = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             RectangleF rf = new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1f, r.Height - 1f);
             using (GraphicsPath path = IconFactory.ShapePath(rf, 11f))
             {
-                using (SolidBrush b = new SolidBrush(themeHover ? Color.FromArgb(22, 255, 255, 255) : Color.FromArgb(9, 255, 255, 255))) g.FillPath(b, path);
-                using (Pen p = new Pen(themeHover ? Theme.Line2 : Theme.Line, 1f)) g.DrawPath(p, path);
+                using (SolidBrush b = new SolidBrush(settingsHover ? Color.FromArgb(22, 255, 255, 255) : Color.FromArgb(9, 255, 255, 255))) g.FillPath(b, path);
+                using (Pen p = new Pen(settingsHover ? Theme.Line2 : Theme.Line, 1f)) g.DrawPath(p, path);
             }
             IconFactory.Decorate(g, rf, 11f, Theme.Accent, Theme.Alpha(Theme.Accent, 80));
             g.SmoothingMode = old;
-            string text = "ТЕМА · " + Themes.Current.Name.ToUpperInvariant();
-            using (SolidBrush tb = new SolidBrush(themeHover ? Theme.Text : Theme.Text2))
+            string text = "НАСТРОЙКИ";
+            float tw;
+            using (StringFormat mf = new StringFormat(StringFormat.GenericTypographic))
+            {
+                mf.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces | StringFormatFlags.NoWrap;
+                tw = g.MeasureString(text, fTheme, 1000, mf).Width;
+            }
+            float icon = 14f;
+            float gap = 6f;
+            float total = icon + gap + tw;
+            float sx = r.X + (r.Width - total) / 2f;
+            float sy = r.Y + (r.Height - icon) / 2f;
+            PixelIcons.Draw(g, "⚙", new RectangleF(sx, sy, icon, icon), settingsHover ? Theme.Accent : Theme.Text2);
+            using (SolidBrush tb = new SolidBrush(settingsHover ? Theme.Text : Theme.Text2))
             using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
             {
-                sf.Alignment = StringAlignment.Center;
+                sf.Alignment = StringAlignment.Near;
                 sf.LineAlignment = StringAlignment.Center;
                 sf.FormatFlags |= StringFormatFlags.NoWrap;
-                g.DrawString(text, fTheme, tb, new RectangleF(r.X, r.Y + 0.5f, r.Width, r.Height), sf);
+                g.DrawString(text, fTheme, tb, new RectangleF(sx + icon + gap, r.Y + 0.5f, tw + 2f, r.Height), sf);
             }
-        }
-
-        private void UpdateThemeMenuChecks()
-        {
-            if (themeMenu == null) return;
-            foreach (ToolStripItem it in themeMenu.Items)
-            {
-                ToolStripMenuItem mi = it as ToolStripMenuItem;
-                if (mi != null) mi.Checked = string.Equals(Convert.ToString(mi.Tag), Themes.CurrentId, StringComparison.Ordinal);
-            }
-        }
-
-        private void OpenThemeMenu()
-        {
-            if (themeMenu == null)
-            {
-                themeMenu = new ContextMenuStrip();
-                foreach (ThemePalette p in Themes.All)
-                {
-                    ToolStripMenuItem item = new ToolStripMenuItem(p.Name);
-                    item.Tag = p.Id;
-                    item.Click += delegate(object s, EventArgs a)
-                    {
-                        ToolStripMenuItem mi = s as ToolStripMenuItem;
-                        if (mi == null) return;
-                        Action<string> handler = ThemeSelected;
-                        if (handler != null) handler(Convert.ToString(mi.Tag));
-                    };
-                    themeMenu.Items.Add(item);
-                }
-            }
-            UpdateThemeMenuChecks();
-            Rectangle r = ThemeButtonRect;
-            int left = r.Right - themeMenu.PreferredSize.Width;
-            if (left < 0) left = 0;
-            themeMenu.Show(this, new Point(left, r.Bottom + 4));
         }
 
         public void RefreshThemeUi()
@@ -2083,7 +2382,6 @@ namespace PcDeck
             }
             webColor = webText.StartsWith("http") ? Theme.Accent : Theme.Muted;
             RebuildDotBrushes();
-            UpdateThemeMenuChecks();
             ApplyLayoutMetrics();
             foreach (Font f in oldFonts) { try { f.Dispose(); } catch { } }
             Invalidate(true);
@@ -2298,6 +2596,17 @@ namespace PcDeck
             Invalidate();
         }
 
+        public void RefreshProgramsFromServer()
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action(RefreshProgramsFromServer)); } catch { }
+                return;
+            }
+            RefreshPrograms();
+        }
+
         private void UpdateProgramButtons()
         {
             if (btnRemoveProgram != null) btnRemoveProgram.Enabled = listPrograms != null && listPrograms.SelectedIndex >= 0;
@@ -2372,6 +2681,7 @@ namespace PcDeck
             }
             updateUrl = url ?? "";
             updateSelfUpdate = selfUpdate;
+            updateApkOnly = false;
             updateBusy = false;
             updateProgress = -1;
             updateText = selfUpdate
@@ -2384,6 +2694,58 @@ namespace PcDeck
                 ClientSize = new Size(ClientW, clientH + UpdateShift);
                 LayoutControls();
             }
+            Invalidate();
+        }
+
+        public void ShowApkUpdateBanner(string version, string url)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action<string, string>(ShowApkUpdateBanner), version, url); } catch { }
+                return;
+            }
+            string v = (version ?? "").Trim();
+            updateUrl = url ?? "";
+            updateSelfUpdate = false;
+            updateApkOnly = true;
+            updateBusy = false;
+            updateProgress = -1;
+            updateText = v.Length > 0
+                ? "Вышел новый APK " + v + " — скачать"
+                : "Вышел новый APK — скачать";
+            if (!updateVisible)
+            {
+                updateVisible = true;
+                contentShift = UpdateShift;
+                ClientSize = new Size(ClientW, clientH + UpdateShift);
+                LayoutControls();
+            }
+            Invalidate();
+        }
+
+        public void HideUpdateBanner()
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action(HideUpdateBanner)); } catch { }
+                return;
+            }
+            if (!updateVisible) return;
+            updateVisible = false;
+            updateHover = false;
+            updateBusy = false;
+            updateSelfUpdate = false;
+            updateApkOnly = false;
+            updateProgress = -1;
+            updateText = "";
+            updateUrl = "";
+            contentShift = 0;
+            Cursor = Cursors.Default;
+            if (ClientSize.Width != ClientW || ClientSize.Height != clientH)
+                ClientSize = new Size(ClientW, clientH);
+            LayoutControls();
             Invalidate();
         }
 
@@ -2429,6 +2791,7 @@ namespace PcDeck
             }
             updateBusy = false;
             updateSelfUpdate = false;
+            updateApkOnly = false;
             updateProgress = -1;
             if (text != null) updateText = text;
             Invalidate(UpdateBannerRect);
@@ -2443,40 +2806,46 @@ namespace PcDeck
                 updateHover = hov;
                 Invalidate(UpdateBannerRect);
             }
-            bool th = ThemeButtonRect.Contains(e.Location);
-            if (th != themeHover)
+            bool sh = SettingsButtonRect.Contains(e.Location);
+            if (sh != settingsHover)
             {
-                themeHover = th;
-                Invalidate(ThemeButtonRect);
+                settingsHover = sh;
+                Invalidate(SettingsButtonRect);
             }
-            Cursor = (hov || th) ? Cursors.Hand : Cursors.Default;
+            Cursor = (hov || sh) ? Cursors.Hand : Cursors.Default;
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
-            if (updateHover || themeHover)
+            if (updateHover || settingsHover)
             {
                 updateHover = false;
-                themeHover = false;
+                settingsHover = false;
                 Cursor = Cursors.Default;
                 Invalidate(UpdateBannerRect);
-                Invalidate(ThemeButtonRect);
+                Invalidate(SettingsButtonRect);
             }
         }
 
         protected override void OnMouseClick(MouseEventArgs e)
         {
             base.OnMouseClick(e);
-            if (ThemeButtonRect.Contains(e.Location))
+            if (SettingsButtonRect.Contains(e.Location))
             {
-                OpenThemeMenu();
+                Action handler = SettingsRequested;
+                if (handler != null) handler();
                 return;
             }
             if (!updateVisible || updateBusy || !UpdateBannerRect.Contains(e.Location)) return;
             if (updateSelfUpdate)
             {
                 Action handler = UpdateRequested;
+                if (handler != null) handler();
+            }
+            else if (updateApkOnly)
+            {
+                Action handler = ApkUpdateRequested;
                 if (handler != null) handler();
             }
             else

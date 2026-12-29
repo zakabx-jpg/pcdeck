@@ -110,6 +110,11 @@
       <div class="preview-wrap">
         <div id="preview" class="tile tile-preview">
           <span class="tile-dots"><i></i><i></i><i></i><i></i></span>
+          <span class="vol-fill" aria-hidden="true"><canvas class="vol-wave" aria-hidden="true"></canvas></span>
+          <span class="vol-glow" aria-hidden="true"></span>
+          <span class="vol-ring" aria-hidden="true"></span>
+          <span class="vol-readout" aria-hidden="true"><span class="vol-num">50</span><span class="vol-unit">%</span><span class="vol-muted-text">Без звука</span></span>
+          <span class="vol-arrows" aria-hidden="true"><i class="vol-arrow vol-arrow-left"></i><i class="vol-arrow vol-arrow-right"></i></span>
           <span id="previewIcon" class="tile-icon"></span>
           <span id="previewLabel" class="tile-label">Кнопка</span>
         </div>
@@ -120,6 +125,7 @@
       <div id="iconRow" class="chip-row"></div>
       <div class="section-label">ЦВЕТ</div>
       <div id="colorRow" class="swatch-row"></div>
+      <div id="editorAction">
       <div class="section-label">ДЕЙСТВИЕ</div>
       <div class="select-wrap">
         <select id="selAction" class="input select"></select>
@@ -147,6 +153,7 @@
         <div class="select-wrap">
           <select id="selKey" class="input select"></select>
         </div>
+      </div>
       </div>
       <p id="actionHint" class="hint hint-action"></p>
     </div>

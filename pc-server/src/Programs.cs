@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Text;
 
 namespace PcDeck
 {
@@ -20,8 +21,96 @@ namespace PcDeck
         }
     }
 
+    public class ButtonStyle
+    {
+        public string Label = "";
+        public string Icon = "";
+        public int Color;
+    }
+
     public static class ProgramsHelper
     {
+        public const int ButtonLabelMaxLength = 24;
+        public const int ButtonIconMaxLength = 8;
+
+        public static bool IsPowerButtonId(string id)
+        {
+            return id == "sys-shutdown" || id == "sys-restart" || id == "sys-sleep";
+        }
+
+        public static string CleanButtonLabel(string raw)
+        {
+            if (raw == null) return "";
+            StringBuilder sb = new StringBuilder(raw.Length);
+            bool lastSpace = false;
+            foreach (char c in raw)
+            {
+                char ch = char.IsControl(c) ? ' ' : c;
+                if (ch == ' ')
+                {
+                    if (lastSpace) continue;
+                    lastSpace = true;
+                }
+                else
+                {
+                    lastSpace = false;
+                }
+                sb.Append(ch);
+            }
+            return sb.ToString().Trim();
+        }
+
+        public static string CleanButtonIcon(string raw)
+        {
+            if (raw == null) return "";
+            StringBuilder sb = new StringBuilder(raw.Length);
+            foreach (char c in raw.Trim())
+            {
+                if (!char.IsControl(c)) sb.Append(c);
+            }
+            return sb.ToString().Trim();
+        }
+
+        public static bool TryNormalizeButtonColor(object raw, out int color)
+        {
+            color = 0;
+            if (raw == null) return false;
+            long value;
+            try
+            {
+                if (raw is int) value = (int)raw;
+                else if (raw is long) value = (long)raw;
+                else if (raw is uint) value = (uint)raw;
+                else if (raw is short) value = (short)raw;
+                else if (raw is ushort) value = (ushort)raw;
+                else if (raw is byte) value = (byte)raw;
+                else if (raw is decimal) value = Convert.ToInt64((decimal)raw);
+                else if (raw is double) value = Convert.ToInt64((double)raw);
+                else if (raw is float) value = Convert.ToInt64((float)raw);
+                else return false;
+            }
+            catch
+            {
+                return false;
+            }
+            color = unchecked((int)(0xFF000000u | ((uint)value & 0x00FFFFFFu)));
+            return true;
+        }
+
+        public static string NormalizeButtonStyle(string rawLabel, string rawIcon, object rawColor, out string label, out string icon, out int color)
+        {
+            label = CleanButtonLabel(rawLabel);
+            icon = CleanButtonIcon(rawIcon);
+            color = 0;
+            if (label.Length == 0 || label.Length > ButtonLabelMaxLength)
+                return "Название кнопки должно быть от 1 до 24 символов";
+            if (icon.Length == 0 || icon.Length > ButtonIconMaxLength)
+                return "Некорректная иконка";
+            if (!TryNormalizeButtonColor(rawColor, out color))
+                return "Некорректный цвет";
+            return null;
+        }
+
         private static readonly int[] Palette = new int[]
         {
             unchecked((int)0xFF3B82F6), unchecked((int)0xFF7C3AED), unchecked((int)0xFFEC4899),
@@ -149,8 +238,14 @@ namespace PcDeck
             return b;
         }
 
-        public static Dictionary<string, object> PowerButton(string id, string label, string icon, int color, string command)
+        public static Dictionary<string, object> PowerButton(string id, string label, string icon, int color, string command, ButtonStyle style)
         {
+            if (style != null)
+            {
+                if (!string.IsNullOrEmpty(style.Label)) label = style.Label;
+                if (!string.IsNullOrEmpty(style.Icon)) icon = style.Icon;
+                if (style.Color != 0) color = style.Color;
+            }
             Dictionary<string, object> b = new Dictionary<string, object>();
             b["id"] = id;
             b["label"] = label;
@@ -164,7 +259,7 @@ namespace PcDeck
             return b;
         }
 
-        public static List<Dictionary<string, object>> ClientButtons(List<ProgramItem> items)
+        public static List<Dictionary<string, object>> ClientButtons(List<ProgramItem> items, Dictionary<string, ButtonStyle> powerStyles)
         {
             List<Dictionary<string, object>> list = new List<Dictionary<string, object>>();
             if (items != null)
@@ -175,9 +270,18 @@ namespace PcDeck
                     list.Add(ToClientButton(item));
                 }
             }
-            list.Add(PowerButton("sys-shutdown", "Выключить ПК", "⏻", unchecked((int)0xFFEF4444), "shutdown"));
-            list.Add(PowerButton("sys-restart", "Перезагрузка", "🔄", unchecked((int)0xFFF59E0B), "restart"));
-            list.Add(PowerButton("sys-sleep", "Спящий режим", "🌙", unchecked((int)0xFF6366F1), "sleep"));
+            ButtonStyle shutdownStyle = null;
+            ButtonStyle restartStyle = null;
+            ButtonStyle sleepStyle = null;
+            if (powerStyles != null)
+            {
+                powerStyles.TryGetValue("sys-shutdown", out shutdownStyle);
+                powerStyles.TryGetValue("sys-restart", out restartStyle);
+                powerStyles.TryGetValue("sys-sleep", out sleepStyle);
+            }
+            list.Add(PowerButton("sys-shutdown", "Выключить ПК", "⏻", unchecked((int)0xFFEF4444), "shutdown", shutdownStyle));
+            list.Add(PowerButton("sys-restart", "Перезагрузка", "🔄", unchecked((int)0xFFF59E0B), "restart", restartStyle));
+            list.Add(PowerButton("sys-sleep", "Спящий режим", "🌙", unchecked((int)0xFF6366F1), "sleep", sleepStyle));
             return list;
         }
     }

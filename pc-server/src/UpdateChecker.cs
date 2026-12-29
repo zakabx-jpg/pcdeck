@@ -35,7 +35,7 @@ namespace PcDeck
 
     public static class UpdateChecker
     {
-        public const string CurrentVersion = "1.15";
+        public const string CurrentVersion = "1.20";
         public const string ReleasesApiUrl = "https://api.github.com/repos/zakabx-jpg/pcdeck/releases/latest";
         public const string ReleasesBaseUrl = "https://api.github.com/repos/zakabx-jpg/pcdeck/releases";
         public const string ReleasesPageUrl = "https://github.com/zakabx-jpg/pcdeck/releases/latest";
@@ -95,14 +95,14 @@ namespace PcDeck
                 info.Ok = true;
                 info.Version = NormalizeTag(tag);
                 info.Body = map.ContainsKey("body") && map["body"] != null ? Convert.ToString(map["body"]).Trim() : "";
+                string page = map.ContainsKey("html_url") && map["html_url"] != null ? Convert.ToString(map["html_url"]).Trim() : "";
+                if (!IsWebUrl(page)) page = ReleasesPageUrl;
+                info.Url = page;
+                info.ServerAsset = FindAsset(map, "PCDeck.Server.exe", allowHttp);
+                info.ApkAsset = FindAsset(map, "PCDeck.apk", allowHttp);
                 if (CompareParts(remote, current) > 0)
                 {
                     info.Available = true;
-                    string page = map.ContainsKey("html_url") && map["html_url"] != null ? Convert.ToString(map["html_url"]).Trim() : "";
-                    if (!IsWebUrl(page)) page = ReleasesPageUrl;
-                    info.Url = page;
-                    info.ServerAsset = FindAsset(map, "PCDeck.Server.exe", allowHttp);
-                    info.ApkAsset = FindAsset(map, "PCDeck.apk", allowHttp);
                 }
             }
             catch (Exception ex)

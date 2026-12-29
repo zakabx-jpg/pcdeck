@@ -93,21 +93,15 @@ public final class ActionCatalog {
         s.add(new Spec("media_prev", "Медиа: предыдущий трек", "media", p("command", "prev"),
                 "Предыдущий трек", "⏮️", 0xFF10B981, KIND_NONE,
                 "Переключает на предыдущий трек."));
-        s.add(new Spec("media_volume_up", "Громкость +", "media", p("command", "volume_up"),
-                "Громче", "🔊", 0xFF14B8A6, KIND_NONE,
-                "Увеличивает громкость системы на компьютере."));
-        s.add(new Spec("media_volume_down", "Громкость −", "media", p("command", "volume_down"),
-                "Тише", "🔉", 0xFF14B8A6, KIND_NONE,
-                "Уменьшает громкость системы на компьютере."));
+        s.add(new Spec("volume", "Громкость (свайп влево / вправо)", "volume", p(),
+                "Громкость", "🔊", 0xFF14B8A6, KIND_NONE,
+                "Свайп вправо — громче, влево — тише. Короткое нажатие — выключить или включить звук."));
         s.add(new Spec("media_mute", "Выключить звук системы", "media", p("command", "mute"),
                 "Без звука", "🔇", 0xFF64748B, KIND_NONE,
                 "Включает и выключает звук системы."));
         s.add(new Spec("lock", "Заблокировать компьютер", "lock", p(),
                 "Блокировка", "🔒", 0xFFF59E0B, KIND_NONE,
                 "Блокирует сеанс Windows — как Win+L."));
-        s.add(new Spec("monitor_off", "Выключить монитор", "monitor_off", p(),
-                "Экран выкл", "🌙", 0xFF64748B, KIND_NONE,
-                "Выключает дисплей до нажатия клавиши или движения мыши."));
         s.add(new Spec("screenshot", "Скриншот (Win+Shift+S)", "hotkey", p("mods", "win,shift", "key", "S"),
                 "Скриншот", "📸", 0xFFEC4899, KIND_NONE,
                 "Открывает «Ножницы» Windows для выделения области экрана."));
@@ -192,6 +186,14 @@ public final class ActionCatalog {
             if (SPECS.get(i).id.equals(action)) return i;
         }
         return 0;
+    }
+
+    public static boolean isVolumeAction(String action) {
+        return action != null && "volume".equalsIgnoreCase(action.trim());
+    }
+
+    public static boolean isVolumeButton(DeckButton b) {
+        return b != null && isVolumeAction(b.action);
     }
 
     public static List<String> specTitles() {

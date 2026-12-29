@@ -110,6 +110,7 @@ namespace PcDeck
                 }
 
                 bool apkReady = false;
+                bool apkSaved = false;
                 string apkWarning = "";
                 if (includeApk && info.ApkAsset != null && info.ApkAsset.Usable)
                 {
@@ -144,7 +145,11 @@ namespace PcDeck
 
                 if (apkReady)
                 {
-                    try { File.Copy(apkTmp, Path.Combine(exeDir, ApkFileName), true); }
+                    try
+                    {
+                        File.Copy(apkTmp, Path.Combine(exeDir, ApkFileName), true);
+                        apkSaved = true;
+                    }
                     catch (Exception ex) { apkWarning = ApkFileName + " не сохранён рядом с программой: " + CleanError(ex); }
                 }
 
@@ -165,6 +170,10 @@ namespace PcDeck
                 {
                     WhatsNewStore.SavePending(info.Version, info.Body);
                 }
+                if (apkSaved && info.ApkAsset != null)
+                {
+                    ApkUpdateTracker.SavePending(info.Version, info.ApkAsset.Sha256);
+                }
 
                 summary = "Обновление " + version + " установлено.";
                 if (apkReady && apkWarning.Length == 0) summary += " Новый " + ApkFileName + " сохранён рядом с программой.";
@@ -182,6 +191,64 @@ namespace PcDeck
                 TryDelete(exeTmp);
                 TryDelete(apkTmp);
                 if (!keepHelper) TryDelete(Path.Combine(tempDir, "restart.cmd"));
+            }
+        }
+
+        public static bool DownloadApk(UpdateAsset asset, Action<string, int> progress, out string apkPath, out string error)
+        {
+            apkPath = "";
+            error = "";
+            if (asset == null || !asset.Usable)
+            {
+                error = "ссылка на " + ApkFileName + " недоступна";
+                return false;
+            }
+            string exePath = ExecutablePath();
+            if (string.IsNullOrEmpty(exePath))
+            {
+                error = "не удалось определить путь к программе";
+                return false;
+            }
+            string exeDir = Path.GetDirectoryName(exePath);
+            if (string.IsNullOrEmpty(exeDir) || !Directory.Exists(exeDir))
+            {
+                error = "папка программы недоступна";
+                return false;
+            }
+            string tempDir = TempDir();
+            string apkTmp = Path.Combine(tempDir, "PCDeck.download.apk");
+            try
+            {
+                Directory.CreateDirectory(tempDir);
+                TryDelete(apkTmp);
+                string dlErr = DownloadAsset(asset, apkTmp, "Скачивание " + ApkFileName, progress);
+                if (dlErr != null)
+                {
+                    error = dlErr;
+                    return false;
+                }
+                if (progress != null) progress("Сохранение " + ApkFileName + "…", 100);
+                string dest = Path.Combine(exeDir, ApkFileName);
+                try
+                {
+                    File.Copy(apkTmp, dest, true);
+                }
+                catch (Exception ex)
+                {
+                    error = ApkFileName + " не сохранён рядом с программой: " + CleanError(ex);
+                    return false;
+                }
+                apkPath = dest;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = CleanError(ex);
+                return false;
+            }
+            finally
+            {
+                TryDelete(apkTmp);
             }
         }
 

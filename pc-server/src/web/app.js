@@ -118,16 +118,12 @@
       hint: 'Переключает на следующий трек.' },
     { id: 'media_prev', title: 'Медиа: предыдущий трек', action: 'media', params: { command: 'prev' }, defaultLabel: 'Предыдущий трек', defaultIcon: '⏮️', defaultColor: 0xFF10B981, paramKind: KIND_NONE,
       hint: 'Переключает на предыдущий трек.' },
-    { id: 'media_volume_up', title: 'Громкость +', action: 'media', params: { command: 'volume_up' }, defaultLabel: 'Громче', defaultIcon: '🔊', defaultColor: 0xFF14B8A6, paramKind: KIND_NONE,
-      hint: 'Увеличивает громкость системы на компьютере.' },
-    { id: 'media_volume_down', title: 'Громкость −', action: 'media', params: { command: 'volume_down' }, defaultLabel: 'Тише', defaultIcon: '🔉', defaultColor: 0xFF14B8A6, paramKind: KIND_NONE,
-      hint: 'Уменьшает громкость системы на компьютере.' },
+    { id: 'volume', title: 'Громкость (свайп влево / вправо)', action: 'volume', params: {}, defaultLabel: 'Громкость', defaultIcon: '🔊', defaultColor: 0xFF14B8A6, paramKind: KIND_NONE,
+      hint: 'Свайп вправо — громче, влево — тише. Короткое нажатие — выключить или включить звук.' },
     { id: 'media_mute', title: 'Выключить звук системы', action: 'media', params: { command: 'mute' }, defaultLabel: 'Без звука', defaultIcon: '🔇', defaultColor: 0xFF64748B, paramKind: KIND_NONE,
       hint: 'Включает и выключает звук системы.' },
     { id: 'lock', title: 'Заблокировать компьютер', action: 'lock', params: {}, defaultLabel: 'Блокировка', defaultIcon: '🔒', defaultColor: 0xFFF59E0B, paramKind: KIND_NONE,
       hint: 'Блокирует сеанс Windows — как Win+L.' },
-    { id: 'monitor_off', title: 'Выключить монитор', action: 'monitor_off', params: {}, defaultLabel: 'Экран выкл', defaultIcon: '🌙', defaultColor: 0xFF64748B, paramKind: KIND_NONE,
-      hint: 'Выключает дисплей до нажатия клавиши или движения мыши.' },
     { id: 'screenshot', title: 'Скриншот (Win+Shift+S)', action: 'hotkey', params: { mods: 'win,shift', key: 'S' }, defaultLabel: 'Скриншот', defaultIcon: '📸', defaultColor: 0xFFEC4899, paramKind: KIND_NONE,
       hint: 'Открывает «Ножницы» Windows для выделения области экрана.' },
     { id: 'hotkey', title: 'Своя комбинация клавиш', action: 'hotkey', params: {}, defaultLabel: 'Комбинация', defaultIcon: '⌨️', defaultColor: 0xFF64748B, paramKind: KIND_HOTKEY,
@@ -142,6 +138,9 @@
   const STORE_CLIENT = 'pcdeck.web.clientId';
   const STORE_ORDER = 'pcdeck.web.order';
   const STORE_THEME = 'pcdeck.web.theme';
+  const STORE_VOL_MIGRATED = 'pcdeck.web.volMigrated';
+  const STORE_VOLUME = 'pcdeck.web.volume';
+  const SPEAKER_ICONS = ['🔇', '🔉', '🔊'];
 
   // ---------- tiny helpers ----------
   const $ = function (id) { return document.getElementById(id); };
@@ -282,6 +281,7 @@
   const etLabel = $('etLabel');
   const iconRow = $('iconRow');
   const colorRow = $('colorRow');
+  const editorAction = $('editorAction');
   const selAction = $('selAction');
   const paramsRun = $('paramsRun');
   const etTarget = $('etTarget');
@@ -328,6 +328,7 @@
   }
 
   function setState(st, detail) {
+    const wasOnline = connState === 'online';
     connState = st;
     app.className = 'app state-' + st;
     statusDot.className = 'dot dot-' + st;
@@ -337,6 +338,7 @@
       offlineBanner.hidden = true;
       if (pc) { pcName = pc; LS.set(STORE_PC, pcName); }
       authDialogShown = false;
+      if (!wasOnline) setTimeout(requestVolumeGet, 0);
     } else if (st === 'connecting') {
       statusText.textContent = 'Подключение…';
       offlineBanner.hidden = true;
@@ -374,6 +376,7 @@
         if (r.theme) applyTheme(r.theme);
         applyServerButtons(r.programs);
         setState('online', pcName);
+        requestVolumeGet();
       } else if (r && r.error && r.error.indexOf('много попыток') >= 0) {
         if (connState !== 'online') setState('offline');
       } else {
@@ -611,6 +614,7 @@
       mk('Рабочий стол', '🖥️', 0xFF3B82F6, 'show_desktop', 'show_desktop', {}),
       mk('Alt+Tab', '🔄', 0xFF8B5CF6, 'task_switch', 'task_switch', {}),
       mk('Play / Пауза', '⏯️', 0xFF10B981, 'media_play_pause', 'media', { command: 'play_pause' }),
+      mk('Громкость', '🔊', 0xFF14B8A6, 'volume', 'volume', {}),
       mk('Блокировка', '🔒', 0xFFF59E0B, 'lock', 'lock', {}),
       mk('Проводник', '📁', 0xFFF97316, 'explorer', 'explorer', {}),
       mk('Калькулятор', '🧮', 0xFFEC4899, 'run', 'run', { target: 'calc.exe' })
@@ -631,20 +635,492 @@
   }
 
   let buttons = [];
+  function isVolumeButton(b) { return !!b && String(b.action || '').toLowerCase() === 'volume'; }
+  function isRemovedButton(b) {
+    if (!b) return false;
+    const action = String(b.action || '').trim().toLowerCase();
+    const spec = String(b.specId || '').trim().toLowerCase();
+    return action === 'monitor_off' || spec === 'monitor_off';
+  }
+  function isOldVolumeButton(b) {
+    if (!b) return false;
+    if (b.specId === 'media_volume_up' || b.specId === 'media_volume_down') return true;
+    if (b.action === 'media' && b.params) {
+      const cmd = String(b.params.command || '');
+      return cmd === 'volume_up' || cmd === 'volume_down';
+    }
+    return false;
+  }
+  function migrateVolumeButtons(list) {
+    if (LS.get(STORE_VOL_MIGRATED, '') === '1') return { list: list, changed: false };
+    const out = [];
+    let firstOld = null;
+    let insertAt = -1;
+    let hasVolume = false;
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (isOldVolumeButton(b)) {
+        if (!firstOld) { firstOld = b; insertAt = out.length; }
+        continue;
+      }
+      if (isVolumeButton(b)) hasVolume = true;
+      out.push(b);
+    }
+    if (firstOld && !hasVolume) {
+      out.splice(insertAt, 0, {
+        id: firstOld.id,
+        label: 'Громкость',
+        icon: '🔊',
+        color: typeof firstOld.color === 'number' ? firstOld.color : 0xFF14B8A6,
+        specId: 'volume',
+        action: 'volume',
+        params: {}
+      });
+    } else if (!hasVolume) {
+      out.push(mk('Громкость', '🔊', 0xFF14B8A6, 'volume', 'volume', {}));
+    }
+    LS.set(STORE_VOL_MIGRATED, '1');
+    return { list: out, changed: true };
+  }
   function loadButtons() {
     const raw = LS.get(STORE_BUTTONS, null);
     if (raw == null) {
       const defs = createDefaults();
       LS.set(STORE_BUTTONS, JSON.stringify(defs));
+      LS.set(STORE_VOL_MIGRATED, '1');
       return defs;
     }
     try {
       const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) return arr.map(normalizeButton);
+      if (Array.isArray(arr)) {
+        const norm = arr.map(normalizeButton);
+        const cleaned = [];
+        const removedIds = [];
+        for (let i = 0; i < norm.length; i++) {
+          if (isRemovedButton(norm[i])) {
+            if (removedIds.indexOf(norm[i].id) < 0) removedIds.push(norm[i].id);
+            continue;
+          }
+          cleaned.push(norm[i]);
+        }
+        const mig = migrateVolumeButtons(cleaned);
+        if (mig.changed || removedIds.length > 0) LS.set(STORE_BUTTONS, JSON.stringify(mig.list));
+        if (removedIds.length > 0) {
+          const ord = loadOrder();
+          const kept = ord.filter(function (id) { return removedIds.indexOf(id) < 0; });
+          if (kept.length !== ord.length) LS.set(STORE_ORDER, JSON.stringify(kept));
+        }
+        return mig.list;
+      }
     } catch (e) {}
     return createDefaults();
   }
   function saveButtons() { LS.set(STORE_BUTTONS, JSON.stringify(buttons)); }
+
+  // ---------- volume state (shared by all volume tiles) ----------
+  function clampLevel(v) {
+    v = Math.round(Number(v));
+    if (!isFinite(v)) v = 0;
+    if (v < 0) return 0;
+    if (v > 100) return 100;
+    return v;
+  }
+  function speakerFamily(icon) {
+    return SPEAKER_ICONS.indexOf(String(icon || '').replace(/\uFE0F/g, '')) >= 0;
+  }
+  function volumeIconFor(baseIcon, level, muted) {
+    const raw = String(baseIcon || '').replace(/\uFE0F/g, '');
+    if (SPEAKER_ICONS.indexOf(raw) < 0) return baseIcon || '🔊';
+    if (muted || level <= 0) return '🔇';
+    if (level <= 50) return '🔉';
+    return '🔊';
+  }
+  function loadVolumeState() {
+    const st = { level: 50, muted: false, known: false };
+    try {
+      const raw = LS.get(STORE_VOLUME, null);
+      if (raw != null) {
+        const o = JSON.parse(raw);
+        if (o && typeof o.level === 'number' && isFinite(o.level)) {
+          st.level = clampLevel(o.level);
+          st.muted = !!o.muted;
+          st.known = true;
+        }
+      }
+    } catch (e) {}
+    return st;
+  }
+  let volumeState = loadVolumeState();
+  let volumeTiles = [];
+  let volumeDragging = false;
+  let volumeSetInFlight = false;
+  let volumePendingLevel = null;
+  let volumeFlushTimer = null;
+  let volumeLastSetAt = 0;
+  let volumeGetInFlight = false;
+  let volumeMuteInFlight = false;
+  let volumeMuteQueued = false;
+  let volumeGestureSeq = 0;
+  let volumeErrorAt = 0;
+
+  const VOL_WAVE_SPILL = 10;
+  const VOL_WAVE_ROWS_MAX = 64;
+  const VOL_WAVE_PITCH = 5;
+  const VOL_WAVE_FRAMES = 30;
+  const VOL_SCALES = [0.5, 0.9, 1.15, 0.72, 0.42];
+  const VOL_ALPHAS = [0.28, 0.72, 1.0, 0.58, 0.24];
+  const VOL_BODY_DENSE = 0.94;
+  let volWaveRaf = 0;
+  let volWaveReduced = false;
+  try {
+    const waveMq = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (waveMq) {
+      volWaveReduced = !!waveMq.matches;
+      if (waveMq.addEventListener) {
+        waveMq.addEventListener('change', function (e) {
+          volWaveReduced = !!e.matches;
+          kickVolumeWaves();
+        });
+      }
+    }
+  } catch (e) {}
+
+  function volHash(c, r) {
+    let n = (Math.imul(c + 1, 374761393) + Math.imul(r + 1, 668265263)) | 0;
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    n = n ^ (n >>> 16);
+    return (n >>> 1) / 2147483647;
+  }
+
+  function volDensity(t) {
+    if (t >= 2.5) return VOL_BODY_DENSE;
+    if (t >= 1.5) return VOL_BODY_DENSE + (2.5 - t) * 0.06;
+    if (t >= 0.5) return 1 - (1.5 - t) * 0.14;
+    if (t >= -0.5) return 0.86 - (0.5 - t) * 0.34;
+    if (t >= -1.5) return 0.52 - (-0.5 - t) * 0.24;
+    if (t >= -1.75) return 0.28 * (t + 1.75) / 0.25;
+    return 0;
+  }
+
+  function drawVolumeWave(canvas, now) {
+    const tile = canvas.closest('.tile-volume');
+    if (!tile) return false;
+    const cs = getComputedStyle(canvas);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width;
+    const h = rect.height;
+    if (w <= 0 || h <= 0) return false;
+    const fillW = Math.max(0, w - VOL_WAVE_SPILL);
+    const color = cs.color;
+    const paused = volWaveReduced || tile.classList.contains('muted') || !!canvas.closest('.grid.editing');
+    const dur = parseFloat(cs.getPropertyValue('--wave-dur')) || 3.6;
+    const frame = paused ? 13 : Math.floor((now / 1000) / dur * VOL_WAVE_FRAMES) % VOL_WAVE_FRAMES;
+    const full = tile.classList.contains('is-full');
+    let leftF = parseFloat(cs.getPropertyValue('--vol-body-left'));
+    if (!isFinite(leftF)) leftF = 0.207;
+    let edgeF = parseFloat(cs.getPropertyValue('--vol-body-edge'));
+    if (!isFinite(edgeF)) edgeF = 1;
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const key = frame + '|' + color + '|' + dpr + '|' + (paused ? 'p' : 'a') + '|' + (full ? 'f' : 'n') + '|' + leftF + '|' + edgeF;
+    if (canvas._vwW === w && canvas._vwH === h && canvas._vwKey === key) return true;
+    canvas._vwW = w;
+    canvas._vwH = h;
+    canvas._vwKey = key;
+    const pw = Math.max(1, Math.round(w * dpr));
+    const ph = Math.max(1, Math.round(h * dpr));
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, pw, ph);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = color;
+    const pitch = VOL_WAVE_PITCH;
+    const rows = Math.min(VOL_WAVE_ROWS_MAX, Math.max(10, Math.round(h / pitch)));
+    const stepY = h / rows;
+    let fullCols = 0;
+    let fullEdgeC = -1;
+    if (full) {
+      fullCols = Math.floor(fillW / pitch + 0.5);
+      const lastC = fullCols - 1;
+      const gap = fullCols > 0 ? fillW - (lastC + 0.5) * pitch : fillW;
+      if (fillW > 0.5 && (fullCols === 0 || gap > 1.25)) fullEdgeC = Math.ceil(fillW / pitch);
+    }
+    const maxCols = Math.floor(fillW / pitch + 1.25) + 1;
+    function paintCell(c, r, cx, cy, weight) {
+      if (volHash(c, r) > weight) return;
+      const h2 = volHash(c + 17, r + 31);
+      let base = 2;
+      if (weight > 0.82) base = h2 > 0.42 ? 4 : 3;
+      else if (weight > 0.55) base = h2 > 0.55 ? 3 : 2;
+      const noise = Math.floor(volHash(c + 7, r + 13) * 4);
+      const k = (r + c * 2 + noise) % VOL_WAVE_FRAMES;
+      const local = (frame + k) % VOL_WAVE_FRAMES;
+      const ki = Math.floor(local / 6);
+      let size = Math.round(base * VOL_SCALES[ki]);
+      if (size < 1) size = 1;
+      else if (size > 4) size = 4;
+      let factor = 1;
+      if (cx <= fillW && fillW > 0.001) {
+        let gx = cx / fillW;
+        if (gx < 0) gx = 0;
+        else if (gx > 1) gx = 1;
+        factor = leftF + (edgeF - leftF) * gx;
+      }
+      ctx.globalAlpha = factor * VOL_ALPHAS[ki];
+      ctx.fillRect(Math.round(cx - size / 2), Math.round(cy - size / 2), size, size);
+    }
+    for (let r = 0; r < rows; r++) {
+      const cy = (r + 0.5) * stepY;
+      if (full) {
+        for (let c = 0; c < fullCols; c++) {
+          paintCell(c, r, (c + 0.5) * pitch, cy, VOL_BODY_DENSE);
+        }
+        if (fullEdgeC >= 0) paintCell(fullEdgeC, r, fillW - 0.5, cy, VOL_BODY_DENSE);
+      } else {
+        for (let c = 0; c < maxCols; c++) {
+          const cx = (c + 0.5) * pitch;
+          const weight = volDensity((fillW - cx) / pitch);
+          if (weight <= 0) continue;
+          paintCell(c, r, cx, cy, weight);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    return true;
+  }
+
+  function volumeWaveTick(now) {
+    volWaveRaf = 0;
+    let keep = false;
+    const list = document.querySelectorAll('.vol-wave');
+    for (let i = 0; i < list.length; i++) {
+      if (drawVolumeWave(list[i], now)) keep = true;
+    }
+    if (keep) volWaveRaf = requestAnimationFrame(volumeWaveTick);
+  }
+
+  function kickVolumeWaves() {
+    if (!volWaveRaf) volWaveRaf = requestAnimationFrame(volumeWaveTick);
+  }
+
+  function saveVolumeState() {
+    LS.set(STORE_VOLUME, JSON.stringify({ level: volumeState.level, muted: volumeState.muted }));
+  }
+  function hasVolumeTile() {
+    return buttons.some(isVolumeButton) || serverButtons.some(isVolumeButton);
+  }
+  function setVolumeVisual(el, level, muted) {
+    if (!el) return;
+    el.style.setProperty('--vol', String(level));
+    el.classList.toggle('muted', !!muted);
+    el.classList.toggle('is-zero', level <= 0);
+    el.classList.toggle('is-full', level >= 100);
+    kickVolumeWaves();
+  }
+  function refreshVolumeTile(rec) {
+    if (!rec || !rec.el) return;
+    const lv = clampLevel(volumeState.level);
+    const muted = !!volumeState.muted;
+    setVolumeVisual(rec.el, lv, muted);
+    if (rec.iconEl) renderPixelInto(rec.iconEl, volumeIconFor(rec.b.icon, lv, muted));
+    if (rec.numEl) rec.numEl.textContent = String(lv);
+    const label = rec.b.label || 'Громкость';
+    rec.el.setAttribute('aria-label', label + ': ' + (muted ? 'без звука' : lv + '%'));
+  }
+  function updateAllVolumeTiles() {
+    for (let i = 0; i < volumeTiles.length; i++) refreshVolumeTile(volumeTiles[i]);
+  }
+  function applyVolumeServer(level, muted, animate) {
+    if (typeof level !== 'number' || !isFinite(level)) return;
+    const lv = clampLevel(level);
+    const m = !!muted;
+    const changed = lv !== volumeState.level || m !== volumeState.muted || !volumeState.known;
+    volumeState.level = lv;
+    volumeState.muted = m;
+    volumeState.known = true;
+    if (changed) {
+      saveVolumeState();
+      updateAllVolumeTiles();
+    }
+  }
+  function flashVolumeTile(el, withPulse) {
+    if (!el) return;
+    if (withPulse) {
+      el.classList.remove('pulse');
+      void el.offsetWidth;
+      el.classList.add('pulse');
+    }
+    el.classList.remove('settling');
+    void el.offsetWidth;
+    el.classList.add('settling');
+    el.classList.remove('fx');
+    void el.offsetWidth;
+    el.classList.add('fx');
+    if (el._volFxTimer) clearTimeout(el._volFxTimer);
+    el._volFxTimer = setTimeout(function () {
+      el.classList.remove('fx', 'settling');
+      el._volFxTimer = null;
+    }, 560);
+  }
+  function volumeOfflineNotice() {
+    if (!token) { openConnectSheet(''); return; }
+    toast('Нет связи с ПК');
+    checkConnection(false);
+  }
+  function volumeActionError(msg) {
+    const text = msg || 'Не удалось изменить громкость';
+    if (text.indexOf('Неверный код') >= 0) { setState('error', text); return; }
+    const now = Date.now();
+    if (now - volumeErrorAt > 1400) {
+      volumeErrorAt = now;
+      toast(text);
+    }
+  }
+  function volumeRequestFailed() {
+    if (connState === 'online') {
+      setState('offline');
+      toast('Нет связи с ПК');
+    }
+  }
+  function requestVolumeGet() {
+    if (!token || connState !== 'online' || volumeDragging || volumeGetInFlight || volumeSetInFlight || volumeMuteInFlight) return;
+    if (document.hidden || !hasVolumeTile()) return;
+    volumeGetInFlight = true;
+    const seq = volumeGestureSeq;
+    api('/api/action', {
+      token: token, clientId: clientId, device: device, action: 'volume', params: { command: 'get' }
+    }, 6000).then(function (r) {
+      if (r && r.ok && typeof r.volume === 'number') {
+        if (!volumeDragging && !volumeSetInFlight && volumePendingLevel == null && seq === volumeGestureSeq) {
+          applyVolumeServer(r.volume, !!r.muted, true);
+        }
+      }
+    }).catch(function () {}).finally(function () {
+      volumeGetInFlight = false;
+    });
+  }
+  function flushVolumeSet() {
+    if (volumeSetInFlight || volumePendingLevel == null) return;
+    if (!token || connState !== 'online') { volumePendingLevel = null; return; }
+    if (volumeFlushTimer) { clearTimeout(volumeFlushTimer); volumeFlushTimer = null; }
+    const level = volumePendingLevel;
+    volumePendingLevel = null;
+    const seq = volumeGestureSeq;
+    volumeSetInFlight = true;
+    volumeLastSetAt = performance.now();
+    api('/api/action', {
+      token: token, clientId: clientId, device: device, action: 'volume', params: { command: 'set', level: level }
+    }, 8000).then(function (r) {
+      if (!r || !r.ok) {
+        volumeActionError(r && r.error);
+        return;
+      }
+      if (volumeDragging || volumePendingLevel != null || seq !== volumeGestureSeq) return;
+      if (typeof r.volume === 'number') applyVolumeServer(r.volume, !!r.muted, true);
+    }).catch(function () {
+      volumeRequestFailed();
+    }).finally(function () {
+      volumeSetInFlight = false;
+      if (volumePendingLevel != null) flushVolumeSet();
+    });
+  }
+  function scheduleVolumeSet(level, immediate) {
+    if (!token || connState !== 'online') return;
+    volumePendingLevel = clampLevel(level);
+    if (immediate) {
+      if (volumeFlushTimer) { clearTimeout(volumeFlushTimer); volumeFlushTimer = null; }
+      flushVolumeSet();
+      return;
+    }
+    if (volumeSetInFlight || volumeFlushTimer) return;
+    const wait = Math.max(0, 75 - (performance.now() - volumeLastSetAt));
+    if (wait <= 0) flushVolumeSet();
+    else volumeFlushTimer = setTimeout(function () {
+      volumeFlushTimer = null;
+      flushVolumeSet();
+    }, wait);
+  }
+  function handleVolumeSwipeStart() {
+    if (connState !== 'online' || !token) return false;
+    volumeDragging = true;
+    volumeGestureSeq++;
+    volumePendingLevel = null;
+    if (volumeFlushTimer) { clearTimeout(volumeFlushTimer); volumeFlushTimer = null; }
+    return true;
+  }
+  function handleVolumeSwipeMove(level) {
+    if (!volumeDragging) return;
+    const lv = clampLevel(level);
+    let changed = lv !== volumeState.level || !volumeState.known;
+    volumeState.level = lv;
+    volumeState.known = true;
+    if (lv > 0 && volumeState.muted) { volumeState.muted = false; changed = true; }
+    if (changed) {
+      saveVolumeState();
+      updateAllVolumeTiles();
+    }
+    scheduleVolumeSet(lv, false);
+  }
+  function handleVolumeSwipeEnd(level) {
+    if (!volumeDragging) return;
+    volumeDragging = false;
+    volumeGestureSeq++;
+    scheduleVolumeSet(level, true);
+  }
+  function sendVolumeMute(seq) {
+    volumeMuteInFlight = true;
+    api('/api/action', {
+      token: token, clientId: clientId, device: device, action: 'volume', params: { command: 'mute' }
+    }, 8000).then(function (r) {
+      return { network: true, r: r };
+    }, function () {
+      return { network: false, r: null };
+    }).then(function (res) {
+      volumeMuteInFlight = false;
+      if (!res.network) {
+        volumeMuteQueued = false;
+        volumeRequestFailed();
+        return;
+      }
+      const r = res.r;
+      if (!r || !r.ok) {
+        volumeMuteQueued = false;
+        volumeActionError(r && r.error);
+        requestVolumeGet();
+        return;
+      }
+      if (volumeMuteQueued) {
+        volumeMuteQueued = false;
+        sendVolumeMute(volumeGestureSeq);
+        return;
+      }
+      if (!volumeDragging && !volumeSetInFlight && volumePendingLevel == null && seq === volumeGestureSeq && typeof r.volume === 'number') {
+        applyVolumeServer(r.volume, !!r.muted, true);
+      }
+    });
+  }
+  function handleVolumeTap(el) {
+    if (!token) { openConnectSheet(''); return; }
+    if (connState !== 'online') {
+      toast('Нет связи с ПК');
+      checkConnection(false);
+      return;
+    }
+    volumeGestureSeq++;
+    volumeState.muted = !volumeState.muted;
+    volumeState.known = true;
+    saveVolumeState();
+    updateAllVolumeTiles();
+    flashVolumeTile(el, true);
+    vibrate(10);
+    if (volumeMuteInFlight) { volumeMuteQueued = true; return; }
+    sendVolumeMute(volumeGestureSeq);
+  }
 
   // ---------- buttons managed on the PC ----------
   let serverButtons = [];
@@ -666,7 +1142,7 @@
 
   function applyServerButtons(list) {
     if (!Array.isArray(list)) return;
-    const norm = list.map(normalizeServerButton);
+    const norm = list.map(normalizeServerButton).filter(function (b) { return !isRemovedButton(b); });
     const sig = JSON.stringify(norm);
     const first = !serverButtonsSynced;
     serverButtonsSynced = true;
@@ -738,16 +1214,71 @@
     renderGrid();
   }
 
+  function buildVolumeLayer(el) {
+    const fill = document.createElement('span');
+    fill.className = 'vol-fill';
+    fill.setAttribute('aria-hidden', 'true');
+    const wave = document.createElement('canvas');
+    wave.className = 'vol-wave';
+    wave.setAttribute('aria-hidden', 'true');
+    fill.appendChild(wave);
+    el.appendChild(fill);
+    const glow = document.createElement('span');
+    glow.className = 'vol-glow';
+    glow.setAttribute('aria-hidden', 'true');
+    el.appendChild(glow);
+    const ring = document.createElement('span');
+    ring.className = 'vol-ring';
+    ring.setAttribute('aria-hidden', 'true');
+    el.appendChild(ring);
+    const readout = document.createElement('span');
+    readout.className = 'vol-readout';
+    readout.setAttribute('aria-hidden', 'true');
+    const num = document.createElement('span');
+    num.className = 'vol-num';
+    num.textContent = '50';
+    const unit = document.createElement('span');
+    unit.className = 'vol-unit';
+    unit.textContent = '%';
+    const muted = document.createElement('span');
+    muted.className = 'vol-muted-text';
+    muted.textContent = 'Без звука';
+    readout.appendChild(num);
+    readout.appendChild(unit);
+    readout.appendChild(muted);
+    el.appendChild(readout);
+    const arrows = document.createElement('span');
+    arrows.className = 'vol-arrows';
+    arrows.setAttribute('aria-hidden', 'true');
+    const left = document.createElement('i');
+    left.className = 'vol-arrow vol-arrow-left';
+    const right = document.createElement('i');
+    right.className = 'vol-arrow vol-arrow-right';
+    arrows.appendChild(left);
+    arrows.appendChild(right);
+    el.appendChild(arrows);
+    return { numEl: num };
+  }
+
   function makeTile(b, isServer) {
     const el = document.createElement('button');
     el.type = 'button';
-    el.className = 'tile';
+    const isVol = isVolumeButton(b);
+    el.className = isVol ? 'tile tile-volume' : 'tile';
     el.dataset.id = b.id;
     tileAccentStyle(el, b.color);
+    if (isVol) {
+      const p = rgbParts(b.color);
+      el.style.setProperty('--vol-rgb', p[0] + ',' + p[1] + ',' + p[2]);
+    }
     const dots = document.createElement('span');
     dots.className = 'tile-dots';
     for (let i = 0; i < 4; i++) dots.appendChild(document.createElement('i'));
     el.appendChild(dots);
+    let numEl = null;
+    if (isVol) {
+      numEl = buildVolumeLayer(el).numEl;
+    }
     const ic = document.createElement('span');
     ic.className = 'tile-icon';
     ic.appendChild(makePixelIcon(b.icon || DEFAULT_ICON));
@@ -756,11 +1287,14 @@
     lb.textContent = b.label || 'Кнопка';
     el.appendChild(ic);
     el.appendChild(lb);
-    if (!isServer) {
-      const bd = document.createElement('span');
-      bd.className = 'tile-badge';
-      bd.appendChild(makePixelIcon('✎'));
-      el.appendChild(bd);
+    const bd = document.createElement('span');
+    bd.className = 'tile-badge';
+    bd.appendChild(makePixelIcon('✎'));
+    el.appendChild(bd);
+    if (isVol) {
+      const rec = { el: el, b: b, iconEl: ic, numEl: numEl };
+      volumeTiles.push(rec);
+      refreshVolumeTile(rec);
     }
     bindTilePress(el, b, isServer);
     return el;
@@ -768,12 +1302,14 @@
 
   function renderGrid() {
     if (dragState) finishDrag(false);
+    volumeTiles = [];
     grid.textContent = '';
     addTileEl = null;
     grid.classList.toggle('editing', editMode);
     buildOrderedTiles().forEach(function (item) {
       grid.appendChild(makeTile(item.b, item.isServer));
     });
+    updateAllVolumeTiles();
     if (editMode || (buttons.length === 0 && serverButtons.length === 0)) {
       const add = document.createElement('button');
       add.type = 'button';
@@ -786,59 +1322,173 @@
   }
 
   function bindTilePress(el, b, isServer) {
+    const isVol = isVolumeButton(b);
     let timer = null;
     let longFired = false;
     let tracking = false;
+    let suppressClick = false;
     let downX = 0, downY = 0, lastX = 0, lastY = 0;
     let pointerId = null;
+    let swipe = null;
 
-    function clear() {
+    function clearTimer() {
       if (timer) { clearTimeout(timer); timer = null; }
+    }
+    function clearTracking() {
+      clearTimer();
       tracking = false;
+    }
+    function endSwipe() {
+      if (!swipe) return;
+      const sw = swipe;
+      swipe = null;
+      suppressClick = true;
+      try { el.releasePointerCapture(sw.pointerId); } catch (e) {}
+      el.classList.remove('adjusting', 'vol-left', 'vol-right');
+      if (sw.online) {
+        handleVolumeSwipeEnd(sw.level);
+        flashVolumeTile(el, false);
+        vibrate(5);
+      }
     }
 
     el.addEventListener('pointerdown', function (ev) {
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-      if (dragState) return;
+      if (dragState || swipe) return;
       longFired = false;
-      if (!editMode && isServer) return;
+      suppressClick = false;
       downX = ev.clientX;
       downY = ev.clientY;
       lastX = downX;
       lastY = downY;
       pointerId = ev.pointerId;
       tracking = true;
-      if (timer) clearTimeout(timer);
+      clearTimer();
       timer = setTimeout(function () {
         timer = null;
-        if (!tracking) return;
+        if (!tracking || swipe) return;
         tracking = false;
         if (editMode) {
           longFired = true;
           vibrate(15);
           startTileDrag(el, b, pointerId, lastX, lastY);
-        } else if (!isServer) {
+        } else {
           longFired = true;
           vibrate(12);
-          openEditor(b);
+          openEditor(b, isServer);
         }
       }, 420);
     });
+
     el.addEventListener('pointermove', function (ev) {
-      if (!tracking || ev.pointerId !== pointerId) return;
+      if (ev.pointerId !== pointerId) return;
       lastX = ev.clientX;
       lastY = ev.clientY;
-      if (Math.abs(ev.clientX - downX) > 12 || Math.abs(ev.clientY - downY) > 12) clear();
+      if (swipe) {
+        if (!swipe.online) return;
+        const dx = ev.clientX - downX;
+        if (dx > 0) {
+          if (!el.classList.contains('vol-right')) { el.classList.remove('vol-left'); el.classList.add('vol-right'); }
+        } else if (dx < 0) {
+          if (!el.classList.contains('vol-left')) { el.classList.remove('vol-right'); el.classList.add('vol-left'); }
+        }
+        const lv = clampLevel(swipe.startLevel + (dx / swipe.rangePx) * 100);
+        swipe.dir = dx > 0 ? 1 : (dx < 0 ? -1 : 0);
+        if (lv !== swipe.level) {
+          swipe.level = lv;
+          handleVolumeSwipeMove(lv);
+        }
+        try { ev.preventDefault(); } catch (e) {}
+        return;
+      }
+      if (!tracking) return;
+      const dx = ev.clientX - downX;
+      const dy = ev.clientY - downY;
+      if (isVol && !editMode && !longFired) {
+        if (Math.abs(dx) > 7 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+          clearTimer();
+          tracking = false;
+          const online = (connState === 'online' && !!token);
+          const startLevel = volumeState.known ? volumeState.level : 50;
+          swipe = {
+            online: online,
+            pointerId: pointerId,
+            startLevel: startLevel,
+            level: startLevel,
+            dir: dx > 0 ? 1 : -1,
+            rangePx: Math.max(el.getBoundingClientRect().width * 1.15, 130)
+          };
+          suppressClick = true;
+          try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+          el.classList.remove('pulse');
+          if (online && handleVolumeSwipeStart()) {
+            el.classList.add('adjusting');
+            el.classList.toggle('vol-right', dx > 0);
+            el.classList.toggle('vol-left', dx < 0);
+            vibrate(6);
+            const lv = clampLevel(startLevel + (dx / swipe.rangePx) * 100);
+            if (lv !== swipe.level) {
+              swipe.level = lv;
+              handleVolumeSwipeMove(lv);
+            }
+          } else {
+            swipe.online = false;
+            volumeOfflineNotice();
+          }
+          return;
+        }
+        if (Math.abs(dy) > 7 && Math.abs(dy) > Math.abs(dx)) {
+          suppressClick = true;
+          clearTracking();
+          return;
+        }
+      }
+      if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
+        if (isVol && !editMode) suppressClick = true;
+        clearTracking();
+      }
     });
-    el.addEventListener('pointerup', clear);
-    el.addEventListener('pointercancel', clear);
-    el.addEventListener('pointerleave', clear);
+
+    function finish(ev, canceled) {
+      if (ev && ev.pointerId !== pointerId) return;
+      if (swipe) {
+        endSwipe();
+        tracking = false;
+        clearTimer();
+        return;
+      }
+      clearTracking();
+    }
+    el.addEventListener('pointerup', function (ev) { finish(ev, false); });
+    el.addEventListener('pointercancel', function (ev) { finish(ev, true); });
+    el.addEventListener('pointerleave', function () {
+      if (swipe) return;
+      if (tracking) clearTracking();
+    });
     el.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+    if (isVol) {
+      el.addEventListener('touchmove', function (ev) {
+        if (swipe) {
+          try { ev.preventDefault(); } catch (e) {}
+          return;
+        }
+        if (editMode || !tracking) return;
+        const t = ev.touches && ev.touches[0];
+        if (!t) return;
+        const dx = t.clientX - downX;
+        const dy = t.clientY - downY;
+        if (Math.abs(dx) > 7 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+          try { ev.preventDefault(); } catch (e) {}
+        }
+      }, { passive: false });
+    }
     el.addEventListener('click', function () {
+      if (suppressClick) { suppressClick = false; return; }
       if (longFired) { longFired = false; return; }
       if (editMode) {
-        if (isServer) toast('Кнопка добавлена на компьютере — измените её в PC Deck Server');
-        else openEditor(b);
+        openEditor(b, isServer);
+      } else if (isVol) {
+        handleVolumeTap(el);
       } else {
         triggerAction(b, el);
       }
@@ -1085,7 +1735,9 @@
   }
 
   // ---------- button editor ----------
+  const SERVER_BUTTON_HINT = 'Кнопка с компьютера: можно изменить название, иконку и цвет. Действие и параметры заданы на ПК.';
   let editing = null;
+  let editingServer = false;
   let selectedIcon = DEFAULT_ICON;
   let selectedColor = 0xFF3B82F6;
   let keyIdx = 0;
@@ -1251,9 +1903,26 @@
 
   function updatePreview() {
     const label = etLabel.value.trim() || 'Кнопка';
-    renderPixelInto(previewIcon, selectedIcon || DEFAULT_ICON);
-    previewLabel.textContent = label;
+    const isVol = editingServer ? !!(editing && isVolumeButton(editing)) : currentSpec.action === 'volume';
+    preview.classList.toggle('tile-volume', !!isVol);
+    preview.classList.toggle('preview-volume', !!isVol);
     tileAccentStyle(preview, selectedColor);
+    if (isVol) {
+      const lv = volumeState.known ? volumeState.level : 68;
+      const muted = volumeState.known ? volumeState.muted : false;
+      const p = rgbParts(selectedColor);
+      preview.style.setProperty('--vol-rgb', p[0] + ',' + p[1] + ',' + p[2]);
+      setVolumeVisual(preview, lv, muted);
+      const num = preview.querySelector('.vol-num');
+      if (num) num.textContent = String(lv);
+      renderPixelInto(previewIcon, volumeIconFor(selectedIcon, lv, muted));
+    } else {
+      preview.style.removeProperty('--vol');
+      preview.style.removeProperty('--vol-rgb');
+      preview.classList.remove('muted', 'is-zero', 'is-full');
+      renderPixelInto(previewIcon, selectedIcon || DEFAULT_ICON);
+    }
+    previewLabel.textContent = label;
   }
 
   function applySpec(spec, fromUser) {
@@ -1286,22 +1955,31 @@
       }
     }
     binding = false;
-    paramsRun.hidden = spec.paramKind !== KIND_RUN;
-    paramsAppHotkey.hidden = spec.paramKind !== KIND_APP_HOTKEY;
-    paramsHotkey.hidden = !(spec.paramKind === KIND_HOTKEY || spec.paramKind === KIND_APP_HOTKEY);
-    actionHint.textContent = spec.hint;
+    if (editingServer) {
+      paramsRun.hidden = true;
+      paramsAppHotkey.hidden = true;
+      paramsHotkey.hidden = true;
+      actionHint.textContent = SERVER_BUTTON_HINT;
+    } else {
+      paramsRun.hidden = spec.paramKind !== KIND_RUN;
+      paramsAppHotkey.hidden = spec.paramKind !== KIND_APP_HOTKEY;
+      paramsHotkey.hidden = !(spec.paramKind === KIND_HOTKEY || spec.paramKind === KIND_APP_HOTKEY);
+      actionHint.textContent = spec.hint;
+    }
     updateModChips();
     updatePreview();
   }
 
-  function openEditor(b) {
+  function openEditor(b, isServer) {
     editing = b || null;
+    editingServer = !!(editing && isServer);
     labelTouched = !!editing;
     iconTouched = !!editing;
     colorTouched = !!editing;
     mods = [false, false, false, false];
     editorTitle.textContent = editing ? 'Изменить кнопку' : 'Новая кнопка';
-    btnDelete.hidden = !editing;
+    editorAction.hidden = editingServer;
+    btnDelete.hidden = !editing || editingServer;
     let specIdx;
     if (editing) {
       etLabel.value = editing.label || '';
@@ -1341,9 +2019,36 @@
     });
   }
 
-  function saveEditor() {
+  async function saveEditor() {
     const label = etLabel.value.trim();
     if (!label) { toast('Введите название кнопки'); etLabel.focus(); return; }
+    if (editingServer) {
+      if (!editing || btnSave.disabled) return;
+      btnSave.disabled = true;
+      try {
+        const r = await api('/api/button', {
+          token: token,
+          clientId: clientId,
+          device: device,
+          id: editing.id,
+          label: label,
+          icon: selectedIcon,
+          color: selectedColor
+        }, 6000);
+        if (r && r.ok) {
+          if (r.programs) applyServerButtons(r.programs);
+          closeSheet(editorOverlay);
+          toast('Кнопка сохранена');
+        } else {
+          toast((r && r.error) || 'Не удалось сохранить кнопку');
+        }
+      } catch (e) {
+        toast('Нет связи с ПК');
+      } finally {
+        btnSave.disabled = false;
+      }
+      return;
+    }
     const spec = currentSpec;
     const params = {};
     if (spec.paramKind === KIND_RUN) {
@@ -1381,6 +2086,7 @@
     renderGrid();
     closeSheet(editorOverlay);
     toast(added ? 'Кнопка добавлена' : 'Кнопка сохранена');
+    if (spec.action === 'volume') requestVolumeGet();
   }
 
   function deleteEditing() {
@@ -1463,6 +2169,9 @@
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && token) checkConnection(false);
     });
+    window.addEventListener('focus', function () {
+      if (token && connState === 'online') requestVolumeGet();
+    });
   }
 
   // ---------- theme (synced with PC server) ----------
@@ -1495,6 +2204,7 @@
     } catch (e) {}
     refreshDotColors();
     if (backdropRedraw) { try { backdropRedraw(); } catch (e) {} }
+    kickVolumeWaves();
   }
 
   function renderThemeList() {
