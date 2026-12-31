@@ -30,9 +30,9 @@ public class PowerDialog extends SheetDialog {
         Window win = getWindow();
         if (win != null) {
             WindowManager.LayoutParams lp = win.getAttributes();
-            lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+            lp.width = sheetWidth();
             lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
-            lp.gravity = Gravity.BOTTOM;
+            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
             lp.dimAmount = 0.72f;
             win.setAttributes(lp);
         }

@@ -2,6 +2,7 @@ package ru.pcdeck.app;
 
 import android.app.Dialog;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
@@ -243,14 +244,27 @@ public abstract class SheetDialog extends Dialog {
         applyWindowHeight(target);
     }
 
+    protected int sheetWidth() {
+        Context c = getContext();
+        if (c.getResources().getConfiguration().orientation != Configuration.ORIENTATION_LANDSCAPE) {
+            return WindowManager.LayoutParams.MATCH_PARENT;
+        }
+        DisplayMetrics dm = c.getResources().getDisplayMetrics();
+        int maxW = Ui.dp(c, 620);
+        if (dm.widthPixels <= maxW + Ui.dp(c, 32)) return WindowManager.LayoutParams.MATCH_PARENT;
+        return maxW;
+    }
+
     private void applyWindowHeight(int h) {
         Window w = getWindow();
         if (w == null) return;
         WindowManager.LayoutParams lp = w.getAttributes();
-        if (lp.height == h && lp.width == WindowManager.LayoutParams.MATCH_PARENT) return;
-        lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+        int width = sheetWidth();
+        int gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        if (lp.height == h && lp.width == width && lp.gravity == gravity) return;
+        lp.width = width;
         lp.height = h;
-        lp.gravity = Gravity.BOTTOM;
+        lp.gravity = gravity;
         lp.dimAmount = 0.72f;
         w.setAttributes(lp);
     }

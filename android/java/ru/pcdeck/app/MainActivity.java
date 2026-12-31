@@ -4,19 +4,27 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
+import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.DragEvent;
+import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -46,6 +54,9 @@ public class MainActivity extends Activity implements DeckClient.Listener {
     private boolean authDialogShown = false;
 
     private View root;
+    private View header;
+    private LinearLayout brand;
+    private LinearLayout statusRow;
     private DotGridDrawable backdrop;
     private View statusDot;
     private TextView statusText;
@@ -53,10 +64,16 @@ public class MainActivity extends Activity implements DeckClient.Listener {
     private View offlineBanner;
     private TextView offlineBannerText;
     private View modeBanner;
+    private View profileBar;
+    private HorizontalScrollView profileScroll;
+    private LinearLayout profileRow;
+    private TextView btnProfileAdd;
     private ScrollView scrollView;
     private DeckGridView grid;
     private ConnectionDialog connectDialog;
-    private ThemeDialog themeDialog;
+    private SettingsDialog settingsDialog;
+    private ProfilesDialog profilesDialog;
+    private ProfileEditDialog profileEditDialog;
 
     private final List<TileView> volumeTiles = new ArrayList<>();
     private int volumeLevel = 50;
@@ -158,11 +175,34 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         modeBanner.setBackground(Ui.bannerEditBg(this));
         scrollView = (ScrollView) findViewById(R.id.scroll);
         grid = findViewById(R.id.grid);
+        grid.setTileSize(store.getTileSize());
         grid.setOnDragListener(gridDragListener);
         View btnSettings = findViewById(R.id.btnSettings);
         btnSettings.setBackground(Ui.iconButtonBg(this, false));
-        View btnTheme = findViewById(R.id.btnTheme);
-        btnTheme.setBackground(Ui.iconButtonBg(this, false));
+        header = findViewById(R.id.header);
+        brand = (LinearLayout) findViewById(R.id.brand);
+        statusRow = (LinearLayout) findViewById(R.id.statusRow);
+        profileBar = findViewById(R.id.profileBar);
+        profileScroll = (HorizontalScrollView) findViewById(R.id.profileScroll);
+        profileRow = (LinearLayout) findViewById(R.id.profileRow);
+        btnProfileAdd = (TextView) findViewById(R.id.btnProfileAdd);
+        applyOrientationLayout();
+        root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                       int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                updateGridViewport();
+            }
+        });
+        if (scrollView != null) {
+            scrollView.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override
+                public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                           int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                    updateGridViewport();
+                }
+            });
+        }
 
         applyInsets();
 
@@ -173,15 +213,15 @@ public class MainActivity extends Activity implements DeckClient.Listener {
             }
         });
         btnSettings.setOnClickListener(new View.OnClickListener() {
-            @Override
+
             public void onClick(View v) {
-                openConnectDialog(null);
+                openSettingsDialog();
             }
         });
-        btnTheme.setOnClickListener(new View.OnClickListener() {
+        btnProfileAdd.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                openThemeDialog();
+                openNewProfileDialog();
             }
         });
         offlineBanner.setOnClickListener(new View.OnClickListener() {
@@ -251,10 +291,83 @@ public class MainActivity extends Activity implements DeckClient.Listener {
                     bottom = insets.getSystemWindowInsetBottom();
                 }
                 rootView.setPadding(left, top, right, bottom);
+                rootView.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        updateGridViewport();
+                    }
+                });
                 return insets;
             }
         });
         decor.requestApplyInsets();
+    }
+
+    private void applyOrientationLayout() {
+        boolean land = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        if (header != null) {
+            header.setPadding(
+                    Ui.dp(this, land ? 20 : 18),
+                    Ui.dp(this, land ? 8 : 16),
+                    Ui.dp(this, land ? 20 : 16),
+                    Ui.dp(this, land ? 6 : 12));
+            if (header instanceof LinearLayout) {
+                ((LinearLayout) header).setGravity(land ? Gravity.CENTER_VERTICAL : Gravity.TOP);
+            }
+        }
+        if (brand != null && statusRow != null) {
+            brand.setPadding(0, land ? 0 : Ui.dp(this, 2), 0, 0);
+            brand.setOrientation(land ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            brand.setGravity(land ? Gravity.CENTER_VERTICAL : (Gravity.TOP | Gravity.START));
+            LinearLayout.LayoutParams sp = (LinearLayout.LayoutParams) statusRow.getLayoutParams();
+            sp.width = land ? LinearLayout.LayoutParams.WRAP_CONTENT : LinearLayout.LayoutParams.MATCH_PARENT;
+            sp.leftMargin = land ? Ui.dp(this, 14) : 0;
+            sp.topMargin = land ? 0 : Ui.dp(this, 11);
+            sp.gravity = Gravity.CENTER_VERTICAL;
+            statusRow.setLayoutParams(sp);
+        }
+        if (grid != null) {
+            grid.setPadding(
+                    Ui.dp(this, 16),
+                    Ui.dp(this, land ? 2 : 6),
+                    Ui.dp(this, 16),
+                    Ui.dp(this, land ? 14 : 28));
+            grid.setLandscape(land);
+        }
+        if (profileBar != null) {
+            profileBar.setPadding(
+                    Ui.dp(this, land ? 20 : 16),
+                    0,
+                    Ui.dp(this, land ? 20 : 16),
+                    Ui.dp(this, land ? 4 : 8));
+        }
+        if (profileRow != null) renderProfileBar();
+    }
+
+    private void updateGridViewport() {
+        if (root == null || grid == null) return;
+        int h = scrollView != null ? scrollView.getHeight() : 0;
+        if (h <= 0) {
+            h = root.getHeight() - root.getPaddingTop() - root.getPaddingBottom();
+            if (h <= 0) return;
+            if (header != null) h -= header.getHeight();
+        }
+        if (h > 0) grid.setViewportHeight(h);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applyOrientationLayout();
+        if (scrollView != null) scrollView.scrollTo(0, 0);
+        if (root != null) {
+            root.post(new Runnable() {
+                @Override
+                public void run() {
+                    updateGridViewport();
+                }
+            });
+        }
     }
 
     private String deviceName() {
@@ -807,13 +920,242 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         if (dragHandler != null) dragHandler.removeCallbacks(volumePollRunnable);
     }
 
-    private void toggleEditMode(boolean on) {
-        editMode = on;
+    private void applyEditModeUi() {
         btnEdit.setImageResource(editMode ? R.drawable.ic_check : R.drawable.ic_edit);
         btnEdit.setBackground(Ui.iconButtonBg(this, editMode));
         btnEdit.setImageTintList(ColorStateList.valueOf(editMode ? Ui.ACCENT : Ui.TEXT));
         modeBanner.setVisibility(editMode ? View.VISIBLE : View.GONE);
+    }
+
+    private void toggleEditMode(boolean on) {
+        editMode = on;
+        applyEditModeUi();
         renderGrid();
+    }
+
+    private Drawable profileChipBg(Context ctx, boolean active) {
+        float radius = Ui.dp(ctx, 12);
+        int sw = Math.max(1, Ui.dp(ctx, 1));
+        if (active) {
+            return new DeckBg(radius, Ui.FIELD)
+                    .tint(Ui.alpha(Ui.ACCENT, 0x1F), Ui.alpha(Ui.ACCENT, 0x08))
+                    .stroke(sw, Ui.alpha(Ui.ACCENT, 0xA6))
+                    .decorate(Ui.alpha(Ui.ACCENT, 200), Ui.alpha(Ui.ACCENT, 90));
+        }
+        return new DeckBg(radius, Ui.FIELD)
+                .stroke(sw, Ui.STROKE2)
+                .decorate(Ui.alpha(Ui.ACCENT, 200), Ui.alpha(Ui.ACCENT, 80));
+    }
+
+    private Drawable profileAddBg(Context ctx) {
+        float radius = Ui.dp(ctx, 12);
+        int sw = Math.max(1, Ui.dp(ctx, 1));
+        return new DeckBg(radius, Ui.FIELD)
+                .tint(Ui.alpha(Ui.ACCENT, 0x12), Ui.alpha(Ui.ACCENT, 0x05))
+                .stroke(sw, Ui.alpha(Ui.ACCENT, 0x66))
+                .decorate(Ui.alpha(Ui.ACCENT, 200), Ui.alpha(Ui.ACCENT, 90));
+    }
+
+    private void renderProfileBar() {
+        if (profileRow == null || profileScroll == null || btnProfileAdd == null) return;
+        final Context ctx = this;
+        boolean land = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        int chipH = Ui.dp(ctx, land ? 32 : 36);
+        int chipPad = Ui.dp(ctx, land ? 12 : 14);
+        int addSize = Ui.dp(ctx, land ? 32 : 36);
+        int gap = Ui.dp(ctx, 8);
+
+        profileRow.removeAllViews();
+        List<DeckProfile> profiles = store.loadProfiles();
+        String activeId = store.getActiveProfileId();
+        View activeChip = null;
+        for (int i = 0; i < profiles.size(); i++) {
+            final DeckProfile p = profiles.get(i);
+            final boolean active = p.id != null && p.id.equals(activeId);
+            TextView chip = new TextView(ctx);
+            chip.setText(p.name);
+            chip.setSingleLine(true);
+            chip.setEllipsize(TextUtils.TruncateAt.END);
+            chip.setMaxWidth(Ui.dp(ctx, 168));
+            chip.setGravity(Gravity.CENTER);
+            chip.setIncludeFontPadding(false);
+            chip.setPadding(chipPad, 0, chipPad, 0);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            chip.setTypeface(Ui.typefaceBold());
+            chip.setLetterSpacing(0.02f);
+            chip.setTextColor(active ? Ui.TEXT : Ui.TEXT_SECONDARY);
+            chip.setClickable(true);
+            chip.setFocusable(true);
+            chip.setContentDescription((active ? "Активный профиль " : "Профиль ") + p.name);
+            chip.setBackground(new RippleDrawable(ColorStateList.valueOf(0x2EFFFFFF), profileChipBg(ctx, active), null));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, chipH);
+            if (i > 0) lp.leftMargin = gap;
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (active) {
+                        openProfilesDialog();
+                    } else {
+                        switchProfile(p.id);
+                    }
+                }
+            });
+            profileRow.addView(chip);
+            if (active) activeChip = chip;
+        }
+
+        LinearLayout.LayoutParams addLp = (LinearLayout.LayoutParams) btnProfileAdd.getLayoutParams();
+        addLp.width = addSize;
+        addLp.height = addSize;
+        addLp.leftMargin = gap;
+        btnProfileAdd.setLayoutParams(addLp);
+        btnProfileAdd.setIncludeFontPadding(false);
+        btnProfileAdd.setTypeface(Ui.typefaceBold());
+        btnProfileAdd.setTextSize(TypedValue.COMPLEX_UNIT_SP, land ? 18f : 20f);
+        btnProfileAdd.setTextColor(Ui.ACCENT);
+        btnProfileAdd.setBackground(new RippleDrawable(ColorStateList.valueOf(0x2EFFFFFF), profileAddBg(ctx), null));
+
+        if (activeChip != null) {
+            final View target = activeChip;
+            profileScroll.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (profileScroll == null || target.getParent() == null) return;
+                    int left = target.getLeft() - Ui.dp(MainActivity.this, 12);
+                    if (left < 0) left = 0;
+                    if (profileScroll.getScrollX() != left) profileScroll.smoothScrollTo(left, 0);
+                }
+            });
+        }
+    }
+
+    private void persistCurrentProfile() {
+        if (store == null) return;
+        store.saveButtons(buttons);
+        store.saveOrder(tileOrder);
+    }
+
+    private void loadActiveProfileIntoDeck() {
+        DeckProfile active = store.getActiveProfile();
+        buttons.clear();
+        tileOrder.clear();
+        if (active != null) {
+            if (active.buttons != null) buttons.addAll(active.buttons);
+            if (active.order != null) tileOrder.addAll(active.order);
+        }
+        editMode = false;
+        applyEditModeUi();
+        renderProfileBar();
+        renderGrid();
+        if (scrollView != null) scrollView.scrollTo(0, 0);
+        if (hasVolumeTile()) requestVolumeGet();
+    }
+
+    private void switchProfile(String id) {
+        if (id == null) return;
+        String activeId = store.getActiveProfileId();
+        if (id.equals(activeId)) {
+            if (profilesDialog != null && profilesDialog.isShowing()) profilesDialog.refresh();
+            return;
+        }
+        persistCurrentProfile();
+        store.setActiveProfile(id);
+        loadActiveProfileIntoDeck();
+        DeckProfile now = store.getActiveProfile();
+        String name = now != null ? now.name : "";
+        if (name.length() > 0) toast("Профиль · " + name);
+        if (profilesDialog != null && profilesDialog.isShowing()) profilesDialog.refresh();
+    }
+
+    private void openProfilesDialog() {
+        if (profilesDialog != null && profilesDialog.isShowing()) {
+            profilesDialog.refresh();
+            return;
+        }
+        profilesDialog = new ProfilesDialog(this, new ProfilesDialog.Listener() {
+            @Override
+            public void onSwitchProfile(String id) {
+                switchProfile(id);
+            }
+
+            @Override
+            public void onRenameProfile(String id) {
+                openRenameProfileDialog(id);
+            }
+
+            @Override
+            public void onDeleteProfile(String id) {
+                deleteProfileById(id);
+            }
+
+            @Override
+            public void onNewProfile() {
+                openNewProfileDialog();
+            }
+        });
+        profilesDialog.show();
+    }
+
+    private void openNewProfileDialog() {
+        String suggested = store.suggestProfileName();
+        if (profileEditDialog != null && profileEditDialog.isShowing()) profileEditDialog.dismiss();
+        profileEditDialog = new ProfileEditDialog(this, null, suggested, new ProfileEditDialog.Listener() {
+            @Override
+            public void onSaved(String name, boolean copyCurrent) {
+                persistCurrentProfile();
+                DeckProfile created = store.createProfile(name, copyCurrent);
+                loadActiveProfileIntoDeck();
+                String n = created != null ? created.name : name;
+                toast("Профиль создан · " + n);
+                if (profilesDialog != null && profilesDialog.isShowing()) profilesDialog.refresh();
+            }
+        });
+        profileEditDialog.show();
+    }
+
+    private void openRenameProfileDialog(final String id) {
+        DeckProfile target = null;
+        List<DeckProfile> profiles = store.loadProfiles();
+        for (DeckProfile p : profiles) {
+            if (p.id != null && p.id.equals(id)) {
+                target = p;
+                break;
+            }
+        }
+        if (target == null) return;
+        if (profileEditDialog != null && profileEditDialog.isShowing()) profileEditDialog.dismiss();
+        profileEditDialog = new ProfileEditDialog(this, id, target.name, new ProfileEditDialog.Listener() {
+            @Override
+            public void onSaved(String name, boolean copyCurrent) {
+                if (store.renameProfile(id, name)) {
+                    renderProfileBar();
+                    toast("Профиль переименован");
+                }
+                if (profilesDialog != null && profilesDialog.isShowing()) profilesDialog.refresh();
+            }
+        });
+        profileEditDialog.show();
+    }
+
+    private void deleteProfileById(String id) {
+        if (id == null) return;
+        String activeId = store.getActiveProfileId();
+        boolean deletingActive = id.equals(activeId);
+        persistCurrentProfile();
+        boolean ok = store.deleteProfile(id);
+        if (!ok) {
+            if (profilesDialog != null && profilesDialog.isShowing()) profilesDialog.refresh();
+            return;
+        }
+        if (deletingActive) {
+            loadActiveProfileIntoDeck();
+        } else {
+            renderProfileBar();
+        }
+        toast("Профиль удалён");
+        if (profilesDialog != null && profilesDialog.isShowing()) profilesDialog.refresh();
     }
 
     private void openEditor(DeckButton b, final boolean fromServer) {
@@ -878,15 +1220,37 @@ public class MainActivity extends Activity implements DeckClient.Listener {
         connectDialog.show();
     }
 
-    private void openThemeDialog() {
-        if (themeDialog != null && themeDialog.isShowing()) themeDialog.dismiss();
-        themeDialog = new ThemeDialog(this, new ThemeDialog.Listener() {
+    private void openSettingsDialog() {
+        if (settingsDialog != null && settingsDialog.isShowing()) settingsDialog.dismiss();
+        String summary = statusText != null ? statusText.getText().toString() : "";
+        List<DeckProfile> profiles = store.loadProfiles();
+        DeckProfile active = store.getActiveProfile();
+        String profilesSummary = "Профилей: " + profiles.size()
+                + (active != null ? " · «" + active.name + "»" : "");
+        settingsDialog = new SettingsDialog(this, store.getTileSize(), summary, profilesSummary,
+                new SettingsDialog.Listener() {
             @Override
             public void onThemeSelected(String id) {
                 chooseTheme(id);
             }
+
+            @Override
+            public void onTileSizeSelected(int size) {
+                store.saveTileSize(size);
+                if (grid != null) grid.setTileSize(size);
+            }
+
+            @Override
+            public void onOpenProfiles() {
+                openProfilesDialog();
+            }
+
+            @Override
+            public void onOpenConnection() {
+                openConnectDialog(null);
+            }
         });
-        themeDialog.show();
+        settingsDialog.show();
     }
 
     private void chooseTheme(String id) {
@@ -1009,6 +1373,7 @@ public class MainActivity extends Activity implements DeckClient.Listener {
     protected void onPause() {
         resumed = false;
         stopVolumePolling();
+        persistCurrentProfile();
         if (backdrop != null) backdrop.setRunning(false);
         super.onPause();
     }
@@ -1025,7 +1390,9 @@ public class MainActivity extends Activity implements DeckClient.Listener {
     @Override
     protected void onDestroy() {
         if (dragHandler != null) dragHandler.removeCallbacksAndMessages(null);
-        if (themeDialog != null && themeDialog.isShowing()) themeDialog.dismiss();
+        if (settingsDialog != null && settingsDialog.isShowing()) settingsDialog.dismiss();
+        if (profileEditDialog != null && profileEditDialog.isShowing()) profileEditDialog.dismiss();
+        if (profilesDialog != null && profilesDialog.isShowing()) profilesDialog.dismiss();
         if (client != null) client.release();
         super.onDestroy();
     }

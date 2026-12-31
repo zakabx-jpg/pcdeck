@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/sheetHandleArea"
+        android:layout_width="match_parent"
+        android:layout_height="26dp"
+        android:clickable="true"
+        android:focusable="true">
+
+        <View
+            android:id="@+id/sheetHandle"
+            android:layout_width="36dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal|top"
+            android:layout_marginTop="10dp" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingLeft="20dp"
+        android:paddingRight="12dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="7dp"
+                android:text="PC DECK · ПРОФИЛИ"
+                android:textColor="?attr/pcTextMuted"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.18" />
+
+            <TextView
+                android:id="@+id/profilesTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Рабочие пространства"
+                android:textColor="?attr/pcText"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btnProfilesClose"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:src="@drawable/ic_close"
+            android:scaleType="fitCenter"
+            android:padding="9dp"
+            android:tint="?attr/pcTextSecondary"
+            android:contentDescription="Закрыть" />
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/profilesScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:overScrollMode="never"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingLeft="20dp"
+            android:paddingRight="20dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="8dp">
+
+            <TextView
+                android:id="@+id/profilesDesc"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Разные наборы кнопок и порядка плиток для работы, игр и других сценариев. Кнопки, добавленные на ПК, видны в любом профиле."
+                android:textColor="?attr/pcTextSecondary"
+                android:textSize="12sp"
+                android:lineSpacingExtra="2dp" />
+
+            <LinearLayout
+                android:id="@+id/profilesList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="vertical" />
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingLeft="20dp"
+        android:paddingRight="20dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="18dp">
+
+        <TextView
+            android:id="@+id/btnProfileNew"
+            style="@style/SheetButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="НОВЫЙ ПРОФИЛЬ"
+            android:textColor="?attr/pcOnAccent" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/btnProfilesDone"
+            style="@style/SheetButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="ГОТОВО"
+            android:textColor="?attr/pcTextSecondary" />
+    </LinearLayout>
+</LinearLayout>

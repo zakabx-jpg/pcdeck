@@ -60,7 +60,8 @@
     '+': ['...#...', '...#...', '...#...', '#######', '...#...', '...#...', '...#...'],
     '✈': ['...#...', '...#...', '..###..', '#######', '..###..', '...#...', '..#.#..'],
     '🎨': ['..###..', '.#.#.#.', '#..#..#', '#.....#', '#.#.#.#', '.#...#.', '..###..'],
-    '⏻': ['...#...', '...#...', '..#.#..', '.#...#.', '.#...#.', '.#...#.', '..###..']
+    '⏻': ['...#...', '...#...', '..#.#..', '.#...#.', '.#...#.', '.#...#.', '..###..'],
+    '🗑': ['..###..', '#######', '.#####.', '.#.#.#.', '.#.#.#.', '.#.#.#.', '..###..']
   };
 
   const LED_DIGITS = [
@@ -138,8 +139,12 @@
   const STORE_CLIENT = 'pcdeck.web.clientId';
   const STORE_ORDER = 'pcdeck.web.order';
   const STORE_THEME = 'pcdeck.web.theme';
+  const STORE_TILE_SIZE = 'pcdeck.web.tileSize';
   const STORE_VOL_MIGRATED = 'pcdeck.web.volMigrated';
   const STORE_VOLUME = 'pcdeck.web.volume';
+  const STORE_PROFILES = 'pcdeck.web.profiles';
+  const MAX_PROFILE_NAME = 24;
+  const DEFAULT_PROFILE_NAME = 'Основной';
   const SPEAKER_ICONS = ['🔇', '🔉', '🔊'];
 
   // ---------- tiny helpers ----------
@@ -148,6 +153,12 @@
     get: function (k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   };
+  function normalizeTileSize(v) {
+    const n = Number(v);
+    if (!isFinite(n)) return 1;
+    return Math.max(0, Math.min(2, Math.round(n)));
+  }
+  let tileSize = normalizeTileSize(LS.get(STORE_TILE_SIZE, '1'));
   function uid() {
     try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
@@ -244,7 +255,6 @@
   const btnEdit = $('btnEdit');
   const icoEdit = $('icoEdit');
   const icoCheck = $('icoCheck');
-  const btnTheme = $('btnTheme');
   const btnSettings = $('btnSettings');
   const offlineBanner = $('offlineBanner');
   const offlineBannerText = $('offlineBannerText');
@@ -268,9 +278,30 @@
   const btnPowerCancel = $('btnPowerCancel');
   const btnPowerConfirm = $('btnPowerConfirm');
 
-  const themeOverlay = $('themeOverlay');
-  const btnThemeClose = $('btnThemeClose');
+  const settingsOverlay = $('settingsOverlay');
+  const btnSettingsClose = $('btnSettingsClose');
   const themeList = $('themeList');
+  const sizeRow = $('sizeRow');
+  const btnOpenConnect = $('btnOpenConnect');
+  const connectHint = $('connectHint');
+  const btnOpenProfiles = $('btnOpenProfiles');
+  const profilesHint = $('profilesHint');
+  const profileChips = $('profileChips');
+  const btnProfileAdd = $('btnProfileAdd');
+  const profilesOverlay = $('profilesOverlay');
+  const profilesList = $('profilesList');
+  const btnProfilesClose = $('btnProfilesClose');
+  const btnProfilesDone = $('btnProfilesDone');
+  const btnProfileNew = $('btnProfileNew');
+  const profileEditOverlay = $('profileEditOverlay');
+  const profileEditTitle = $('profileEditTitle');
+  const etProfileName = $('etProfileName');
+  const profileEditError = $('profileEditError');
+  const profileSourceSection = $('profileSourceSection');
+  const btnSourceEmpty = $('btnSourceEmpty');
+  const btnSourceCopy = $('btnSourceCopy');
+  const btnProfileCancel = $('btnProfileCancel');
+  const btnProfileSave = $('btnProfileSave');
 
   const editorOverlay = $('editorOverlay');
   const editorTitle = $('editorTitle');
@@ -361,6 +392,14 @@
       offlineBanner.hidden = false;
       authDialogShown = false;
     }
+    updateConnectHint();
+    layoutDeckGrid();
+  }
+
+  function updateConnectHint() {
+    if (!connectHint) return;
+    const st = statusText ? statusText.textContent : '';
+    connectHint.textContent = st ? st + ' · изменить код и адрес' : 'Код, адрес сервера и поиск в сети';
   }
 
   async function checkConnection(showConnecting) {
@@ -682,7 +721,37 @@
     LS.set(STORE_VOL_MIGRATED, '1');
     return { list: out, changed: true };
   }
-  function loadButtons() {
+  // ---------- local profiles storage ----------
+  let profileState = null;
+
+  function normalizeProfileName(raw) {
+    let name = typeof raw === 'string' ? raw.trim() : '';
+    if (name.length > MAX_PROFILE_NAME) name = name.slice(0, MAX_PROFILE_NAME).trim();
+    return name;
+  }
+
+  function copyButton(b) {
+    try {
+      return normalizeButton(JSON.parse(JSON.stringify(b)));
+    } catch (e) {
+      return normalizeButton(b);
+    }
+  }
+
+  function loadLegacyOrder() {
+    const raw = LS.get(STORE_ORDER, null);
+    if (raw == null) return [];
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        return arr.filter(function (x) { return typeof x === 'string' && x.length > 0; });
+      }
+    } catch (e) {}
+    return [];
+  }
+  function saveLegacyOrder(order) { LS.set(STORE_ORDER, JSON.stringify(order)); }
+
+  function loadLegacyButtons() {
     const raw = LS.get(STORE_BUTTONS, null);
     if (raw == null) {
       const defs = createDefaults();
@@ -706,16 +775,196 @@
         const mig = migrateVolumeButtons(cleaned);
         if (mig.changed || removedIds.length > 0) LS.set(STORE_BUTTONS, JSON.stringify(mig.list));
         if (removedIds.length > 0) {
-          const ord = loadOrder();
+          const ord = loadLegacyOrder();
           const kept = ord.filter(function (id) { return removedIds.indexOf(id) < 0; });
-          if (kept.length !== ord.length) LS.set(STORE_ORDER, JSON.stringify(kept));
+          if (kept.length !== ord.length) saveLegacyOrder(kept);
         }
         return mig.list;
       }
     } catch (e) {}
     return createDefaults();
   }
-  function saveButtons() { LS.set(STORE_BUTTONS, JSON.stringify(buttons)); }
+
+  function normalizeProfile(o) {
+    o = o || {};
+    const removedIds = [];
+    const list = [];
+    if (Array.isArray(o.buttons)) {
+      const norm = o.buttons.map(normalizeButton);
+      for (let i = 0; i < norm.length; i++) {
+        if (isRemovedButton(norm[i])) {
+          if (removedIds.indexOf(norm[i].id) < 0) removedIds.push(norm[i].id);
+          continue;
+        }
+        list.push(norm[i]);
+      }
+    }
+    const order = [];
+    if (Array.isArray(o.order)) {
+      const seen = {};
+      for (let i = 0; i < o.order.length; i++) {
+        const id = o.order[i];
+        if (typeof id !== 'string' || !id || seen[id]) continue;
+        if (removedIds.indexOf(id) >= 0) continue;
+        seen[id] = true;
+        order.push(id);
+      }
+    }
+    return {
+      id: typeof o.id === 'string' && o.id ? o.id : uid(),
+      name: normalizeProfileName(o.name) || 'Профиль',
+      buttons: list,
+      order: order
+    };
+  }
+
+  function findProfileById(st, id) {
+    if (!st || !Array.isArray(st.profiles) || typeof id !== 'string' || !id) return null;
+    for (let i = 0; i < st.profiles.length; i++) {
+      if (st.profiles[i].id === id) return st.profiles[i];
+    }
+    return null;
+  }
+
+  function parseProfileState(raw) {
+    if (raw == null || raw === '') return null;
+    try {
+      const root = JSON.parse(raw);
+      if (!root || !Array.isArray(root.profiles) || root.profiles.length === 0) return null;
+      const profiles = [];
+      const seen = {};
+      for (let i = 0; i < root.profiles.length; i++) {
+        const p = normalizeProfile(root.profiles[i]);
+        if (seen[p.id]) p.id = uid();
+        seen[p.id] = true;
+        profiles.push(p);
+      }
+      if (profiles.length === 0) return null;
+      let active = typeof root.active === 'string' ? root.active : '';
+      if (!findProfileById({ profiles: profiles }, active)) active = profiles[0].id;
+      return { active: active, profiles: profiles };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveProfileState(st) {
+    profileState = st;
+    LS.set(STORE_PROFILES, JSON.stringify({ active: st.active, profiles: st.profiles }));
+  }
+
+  function migrateLegacyProfileState() {
+    const def = {
+      id: uid(),
+      name: DEFAULT_PROFILE_NAME,
+      buttons: loadLegacyButtons().map(copyButton),
+      order: loadLegacyOrder()
+    };
+    const st = { active: def.id, profiles: [def] };
+    saveProfileState(st);
+    return st;
+  }
+
+  function loadProfileState() {
+    if (profileState) return profileState;
+    const parsed = parseProfileState(LS.get(STORE_PROFILES, null));
+    if (parsed) {
+      profileState = parsed;
+      return profileState;
+    }
+    return migrateLegacyProfileState();
+  }
+
+  function getActiveProfile() {
+    const st = loadProfileState();
+    return findProfileById(st, st.active) || st.profiles[0];
+  }
+
+  function profileNameTaken(name, exceptId) {
+    const clean = normalizeProfileName(name).toLowerCase();
+    if (!clean) return false;
+    const st = loadProfileState();
+    for (let i = 0; i < st.profiles.length; i++) {
+      const p = st.profiles[i];
+      if (exceptId && p.id === exceptId) continue;
+      if (p.name.toLowerCase() === clean) return true;
+    }
+    return false;
+  }
+
+  function suggestProfileName() {
+    const st = loadProfileState();
+    const used = {};
+    st.profiles.forEach(function (p) { used[p.name.toLowerCase()] = true; });
+    for (let n = 1; n <= 99999; n++) {
+      const candidate = 'Профиль ' + n;
+      if (!used[candidate.toLowerCase()]) return candidate;
+    }
+    return 'Профиль';
+  }
+
+  function setActiveProfile(id) {
+    const st = loadProfileState();
+    if (!findProfileById(st, id)) return false;
+    st.active = id;
+    saveProfileState(st);
+    return true;
+  }
+
+  function createProfile(name, copyCurrent) {
+    const st = loadProfileState();
+    const current = findProfileById(st, st.active) || st.profiles[0];
+    let clean = normalizeProfileName(name);
+    if (!clean) clean = suggestProfileName();
+    const p = { id: uid(), name: clean, buttons: [], order: [] };
+    if (copyCurrent && current) {
+      p.buttons = (current.buttons || []).map(copyButton);
+      p.order = (current.order || []).slice();
+    }
+    st.profiles.push(p);
+    st.active = p.id;
+    saveProfileState(st);
+    return p;
+  }
+
+  function renameProfile(id, name) {
+    const st = loadProfileState();
+    const p = findProfileById(st, id);
+    if (!p) return false;
+    const clean = normalizeProfileName(name);
+    if (!clean) return false;
+    p.name = clean;
+    saveProfileState(st);
+    return true;
+  }
+
+  function deleteProfile(id) {
+    const st = loadProfileState();
+    if (st.profiles.length <= 1) return false;
+    let idx = -1;
+    for (let i = 0; i < st.profiles.length; i++) {
+      if (st.profiles[i].id === id) { idx = i; break; }
+    }
+    if (idx < 0) return false;
+    st.profiles.splice(idx, 1);
+    if (!findProfileById(st, st.active)) {
+      const next = Math.min(idx, st.profiles.length - 1);
+      st.active = st.profiles[next].id;
+    }
+    saveProfileState(st);
+    return true;
+  }
+
+  function loadButtons() {
+    const p = getActiveProfile();
+    return (p && Array.isArray(p.buttons)) ? p.buttons.map(copyButton) : [];
+  }
+  function saveButtons() {
+    const p = getActiveProfile();
+    if (!p) return;
+    p.buttons = buttons.map(copyButton);
+    saveProfileState(loadProfileState());
+  }
 
   // ---------- volume state (shared by all volume tiles) ----------
   function clampLevel(v) {
@@ -1155,17 +1404,16 @@
   // ---------- tile order ----------
   let tileOrder = [];
   function loadOrder() {
-    const raw = LS.get(STORE_ORDER, null);
-    if (raw == null) return [];
-    try {
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) {
-        return arr.filter(function (x) { return typeof x === 'string' && x.length > 0; });
-      }
-    } catch (e) {}
-    return [];
+    const p = getActiveProfile();
+    if (!p || !Array.isArray(p.order)) return [];
+    return p.order.filter(function (x) { return typeof x === 'string' && x.length > 0; });
   }
-  function saveOrder() { LS.set(STORE_ORDER, JSON.stringify(tileOrder)); }
+  function saveOrder() {
+    const p = getActiveProfile();
+    if (!p) return;
+    p.order = tileOrder.slice();
+    saveProfileState(loadProfileState());
+  }
 
   function buildOrderedTiles() {
     const byId = {};
@@ -1205,12 +1453,16 @@
   let addTileEl = null;
   let dragState = null;
 
-  function toggleEditMode(on) {
-    editMode = !!on;
+  function applyEditModeUi() {
     btnEdit.classList.toggle('active', editMode);
     icoEdit.classList.toggle('ic-hidden', editMode);
     icoCheck.classList.toggle('ic-hidden', !editMode);
     modeBanner.hidden = !editMode;
+  }
+
+  function toggleEditMode(on) {
+    editMode = !!on;
+    applyEditModeUi();
     renderGrid();
   }
 
@@ -1279,6 +1531,10 @@
     if (isVol) {
       numEl = buildVolumeLayer(el).numEl;
     }
+    const waveCanvas = document.createElement('canvas');
+    waveCanvas.className = 'tile-wave';
+    waveCanvas.setAttribute('aria-hidden', 'true');
+    el.appendChild(waveCanvas);
     const ic = document.createElement('span');
     ic.className = 'tile-icon';
     ic.appendChild(makePixelIcon(b.icon || DEFAULT_ICON));
@@ -1300,6 +1556,80 @@
     return el;
   }
 
+  // ---------- horizontal (landscape) grid fit ----------
+  const DECK_TILE_ASPECT = 1.08;
+  const DECK_LAND_MAX_COLS = 12;
+  const DECK_LAND_MIN_TILE = 76;
+  const DECK_LAND_MAX_TILE = 136;
+
+  function deckLandscapeMode() {
+    return window.innerWidth > window.innerHeight && window.innerHeight <= 600;
+  }
+
+  function deckRowsFor(cols, spans) {
+    let col = 0, row = 0, rows = 0;
+    for (let i = 0; i < spans.length; i++) {
+      const span = spans[i];
+      if (col + span > cols) { row++; col = 0; }
+      rows = Math.max(rows, row + 1);
+      col += span;
+      if (col >= cols) { col = 0; row++; }
+    }
+    return rows;
+  }
+
+  function layoutDeckGrid() {
+    const cs = getComputedStyle(grid);
+    const padL = parseFloat(cs.paddingLeft) || 0;
+    const padR = parseFloat(cs.paddingRight) || 0;
+    const padT = parseFloat(cs.paddingTop) || 0;
+    const padB = parseFloat(cs.paddingBottom) || 0;
+    const landscape = deckLandscapeMode();
+    const gap = parseFloat(cs.columnGap) || (landscape ? 10 : 11);
+    const width = grid.clientWidth || window.innerWidth;
+    const avail = width - padL - padR;
+    if (avail <= 0) return;
+    let baseCols;
+    if (landscape) {
+      const maxCols = Math.max(3, Math.min(DECK_LAND_MAX_COLS, Math.floor((avail + gap) / (DECK_LAND_MIN_TILE + gap))));
+      let minCols = Math.ceil((avail + gap) / (DECK_LAND_MAX_TILE + gap));
+      if (minCols < 3) minCols = 3;
+      if (minCols > maxCols) minCols = maxCols;
+      const spans = [];
+      for (let i = 0; i < grid.children.length; i++) {
+        spans.push(grid.children[i].classList.contains('tile-volume') ? 2 : 1);
+      }
+      let viewport = scrollEl ? scrollEl.clientHeight : 0;
+      if (!viewport || viewport <= 0) {
+        const header = app.querySelector('.header');
+        const safeTop = parseFloat(getComputedStyle(app).paddingTop) || 0;
+        viewport = window.innerHeight - safeTop - (header ? header.offsetHeight : 0);
+      }
+      baseCols = maxCols;
+      if (viewport > 0 && spans.length) {
+        for (let c = minCols; c <= maxCols; c++) {
+          const w = (avail - gap * (c - 1)) / c;
+          const h = w * DECK_TILE_ASPECT;
+          const rows = deckRowsFor(c, spans);
+          const total = padT + padB + rows * h + Math.max(0, rows - 1) * gap;
+          if (total <= viewport + 0.5) { baseCols = c; break; }
+        }
+      }
+    } else {
+      const vw = window.innerWidth;
+      baseCols = vw >= 840 ? 6 : vw >= 640 ? 5 : vw >= 480 ? 4 : 3;
+    }
+    const delta = 1 - tileSize;
+    const limit = landscape ? DECK_LAND_MAX_COLS : 7;
+    const cols = Math.max(2, Math.min(limit, baseCols + delta));
+    const next = String(cols);
+    if (grid.style.getPropertyValue('--deck-cols') !== next) {
+      grid.style.setProperty('--deck-cols', next);
+    }
+    const tileW = (avail - gap * (cols - 1)) / cols;
+    grid.classList.toggle('tiles-sm', tileW < 98);
+  }
+
   function renderGrid() {
     if (dragState) finishDrag(false);
     volumeTiles = [];
@@ -1319,6 +1649,121 @@
       addTileEl = add;
       grid.appendChild(add);
     }
+    layoutDeckGrid();
+  }
+
+  const TILE_WAVE_PITCH = 5;
+  const TILE_WAVE_DURATION = 560;
+
+  function tileWaveRadius(tt, maxR) {
+    if (tt <= 0) return 0;
+    const u = Math.min(1, tt / 0.9);
+    return maxR * (1 - (1 - u) * (1 - u));
+  }
+
+  function tileWaveRing(dist, radius, pitch) {
+    if (radius <= 0) return 0;
+    const delta = dist - radius;
+    const lead = 0.9 * pitch;
+    const trail = 3.2 * pitch;
+    if (delta >= 0) {
+      if (delta >= lead) return 0;
+      return 1 - delta / lead;
+    }
+    const u = -delta / trail;
+    if (u >= 1) return 0;
+    return (1 - u) * (1 - u * 0.35);
+  }
+
+  function drawTileWave(ctx, w, h, x0, y0, maxR, t, fill, glow) {
+    const fade = t < 0.66 ? 1 : Math.max(0, 1 - (t - 0.66) / 0.34);
+    if (fade <= 0) return;
+    const pitch = TILE_WAVE_PITCH;
+    const cols = Math.max(1, Math.ceil(w / pitch));
+    const rows = Math.max(1, Math.ceil(h / pitch));
+    const r1 = tileWaveRadius(t, maxR);
+    const t2 = (t - 0.16) / 0.84;
+    const r2 = t2 > 0 ? tileWaveRadius(t2, maxR) : 0;
+    ctx.fillStyle = fill;
+    for (let row = 0; row < rows; row++) {
+      const cy = (row + 0.5) * pitch;
+      for (let col = 0; col < cols; col++) {
+        const cx = (col + 0.5) * pitch;
+        const dist = Math.hypot(cx - x0, cy - y0);
+        let s = tileWaveRing(dist, r1, pitch);
+        if (r2 > 0) {
+          const s2 = tileWaveRing(dist, r2, pitch) * 0.5;
+          if (s2 > s) s = s2;
+        }
+        const weight = s * fade;
+        if (weight < 0.08) continue;
+        if (volHash(col, row) > weight) continue;
+        const h2 = volHash(col + 17, row + 31);
+        let size;
+        if (weight > 0.82) size = h2 > 0.42 ? 4 : 3;
+        else if (weight > 0.55) size = h2 > 0.55 ? 3 : 2;
+        else if (weight > 0.32) size = h2 > 0.58 ? 2 : 1;
+        else continue;
+        const left = Math.round(cx - size / 2);
+        const top = Math.round(cy - size / 2);
+        const alpha = 0.78 * weight;
+        if (glow) {
+          const gs = size + 3;
+          ctx.globalAlpha = alpha * 0.22;
+          ctx.fillRect(Math.round(cx - gs / 2), Math.round(cy - gs / 2), gs, gs);
+        }
+        ctx.globalAlpha = alpha;
+        ctx.fillRect(left, top, size, size);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function startTileWave(el, clientX, clientY, color) {
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    } catch (e) {}
+    const canvas = el.querySelector('.tile-wave');
+    if (!canvas) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const pw = Math.max(1, Math.round(rect.width * dpr));
+    const ph = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    if (canvas._waveRaf) { cancelAnimationFrame(canvas._waveRaf); canvas._waveRaf = 0; }
+    const w = rect.width;
+    const h = rect.height;
+    const x0 = clientX - rect.left;
+    const y0 = clientY - rect.top;
+    const maxR = Math.hypot(Math.max(x0, w - x0), Math.max(y0, h - y0));
+    if (maxR < 1) return;
+    const rgb = rgbParts(color);
+    const cr = Math.round(rgb[0] + (255 - rgb[0]) * 0.52);
+    const cg = Math.round(rgb[1] + (255 - rgb[1]) * 0.52);
+    const cb = Math.round(rgb[2] + (255 - rgb[2]) * 0.52);
+    const fill = 'rgb(' + cr + ',' + cg + ',' + cb + ')';
+    const glow = document.documentElement.getAttribute('data-theme') === 'violet';
+    const start = performance.now();
+    function frame(now) {
+      if (!canvas.isConnected) { canvas._waveRaf = 0; return; }
+      const t = Math.min(1, (now - start) / TILE_WAVE_DURATION);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, pw, ph);
+      if (t < 1) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawTileWave(ctx, w, h, x0, y0, maxR, t, fill, glow);
+        canvas._waveRaf = requestAnimationFrame(frame);
+      } else {
+        canvas._waveRaf = 0;
+      }
+    }
+    canvas._waveRaf = requestAnimationFrame(frame);
   }
 
   function bindTilePress(el, b, isServer) {
@@ -1355,6 +1800,7 @@
     el.addEventListener('pointerdown', function (ev) {
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
       if (dragState || swipe) return;
+      startTileWave(el, ev.clientX, ev.clientY, b.color);
       longFired = false;
       suppressClick = false;
       downX = ev.clientX;
@@ -2099,13 +2545,383 @@
     toast('Кнопка удалена');
   }
 
+  // ---------- profiles UI ----------
+  let pendingDeleteProfileId = null;
+  let editingProfileId = null;
+  let profileCopyCurrent = false;
+
+  function profileHintText(p) {
+    const n = p && Array.isArray(p.buttons) ? p.buttons.length : 0;
+    if (n <= 0) return 'нет своих кнопок';
+    const mod100 = n % 100;
+    const mod10 = n % 10;
+    let word;
+    if (mod100 >= 11 && mod100 <= 14) word = 'кнопок';
+    else if (mod10 === 1) word = 'кнопка';
+    else if (mod10 >= 2 && mod10 <= 4) word = 'кнопки';
+    else word = 'кнопок';
+    return n + ' ' + word;
+  }
+
+  function persistCurrentProfile() {
+    saveButtons();
+    saveOrder();
+  }
+
+  function loadActiveProfileIntoDeck() {
+    buttons = loadButtons();
+    tileOrder = loadOrder();
+    editMode = false;
+    applyEditModeUi();
+    renderProfileBar();
+    renderGrid();
+    if (scrollEl) scrollEl.scrollTop = 0;
+    if (hasVolumeTile()) requestVolumeGet();
+  }
+
+  function scrollActiveProfileChip(onlyIfClipped) {
+    if (!profileChips) return;
+    const target = profileChips.querySelector('.profile-chip.active');
+    if (!target) return;
+    requestAnimationFrame(function () {
+      if (!target.parentNode) return;
+      const cr = profileChips.getBoundingClientRect();
+      const tr = target.getBoundingClientRect();
+      if (onlyIfClipped && tr.left >= cr.left + 2 && tr.right <= cr.right - 2) return;
+      let left;
+      if (!onlyIfClipped) {
+        left = profileChips.scrollLeft + (tr.left - cr.left) - 12;
+      } else if (tr.left < cr.left + 2) {
+        left = profileChips.scrollLeft + (tr.left - cr.left) - 12;
+      } else {
+        left = profileChips.scrollLeft + (tr.right - cr.right) + 12;
+      }
+      const max = Math.max(0, profileChips.scrollWidth - profileChips.clientWidth);
+      left = Math.max(0, Math.min(left, max));
+      if (Math.abs(profileChips.scrollLeft - left) > 1) {
+        try { profileChips.scrollTo({ left: left, behavior: 'smooth' }); }
+        catch (e) { profileChips.scrollLeft = left; }
+      }
+    });
+  }
+
+  function renderProfileBar() {
+    if (!profileChips) return;
+    const st = loadProfileState();
+    profileChips.textContent = '';
+    st.profiles.forEach(function (p) {
+      const active = p.id === st.active;
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'profile-chip' + (active ? ' active' : '');
+      chip.textContent = p.name;
+      chip.setAttribute('data-profile-id', p.id);
+      chip.setAttribute('aria-label', (active ? 'Активный профиль ' : 'Профиль ') + p.name);
+      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+      chip.addEventListener('click', function () {
+        if (active) openProfilesDialog();
+        else switchProfile(p.id);
+      });
+      profileChips.appendChild(chip);
+    });
+    scrollActiveProfileChip(false);
+  }
+
+  function switchProfile(id) {
+    if (id == null) return;
+    const activeId = loadProfileState().active;
+    if (id === activeId) {
+      if (!profilesOverlay.hidden) refreshProfilesDialog();
+      return;
+    }
+    persistCurrentProfile();
+    if (!setActiveProfile(id)) return;
+    loadActiveProfileIntoDeck();
+    const now = getActiveProfile();
+    if (now) toast('Профиль · ' + now.name);
+    if (!profilesOverlay.hidden) refreshProfilesDialog();
+  }
+
+  function deleteProfileById(id) {
+    if (id == null) return;
+    const activeId = loadProfileState().active;
+    const deletingActive = id === activeId;
+    persistCurrentProfile();
+    const ok = deleteProfile(id);
+    if (!ok) {
+      if (!profilesOverlay.hidden) refreshProfilesDialog();
+      return;
+    }
+    if (deletingActive) {
+      loadActiveProfileIntoDeck();
+    } else {
+      renderProfileBar();
+    }
+    toast('Профиль удалён');
+    if (!profilesOverlay.hidden) refreshProfilesDialog();
+  }
+
+  function makeProfileActionIcon(icon) {
+    const svg = makePixelIcon(icon);
+    svg.setAttribute('class', 'ic ic-sm');
+    return svg;
+  }
+
+  function buildProfileRow(p, count, active) {
+    const row = document.createElement('div');
+    row.className = 'profile-row' + (active ? ' sel' : '');
+    row.setAttribute('data-profile-id', p.id);
+
+    const main = document.createElement('button');
+    main.type = 'button';
+    main.className = 'profile-row-main';
+    main.setAttribute('aria-label', 'Профиль ' + p.name);
+    const txt = document.createElement('span');
+    txt.className = 'profile-row-text';
+    const nm = document.createElement('span');
+    nm.className = 'profile-row-name';
+    nm.textContent = p.name;
+    const hint = document.createElement('span');
+    hint.className = 'profile-row-hint';
+    hint.textContent = (active ? 'Активный · ' : '') + profileHintText(p);
+    txt.appendChild(nm);
+    txt.appendChild(hint);
+    main.appendChild(txt);
+    main.addEventListener('click', function () {
+      pendingDeleteProfileId = null;
+      switchProfile(p.id);
+    });
+    row.appendChild(main);
+
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'icon-btn icon-btn-sm profile-icon-btn';
+    edit.setAttribute('aria-label', 'Переименовать профиль ' + p.name);
+    edit.setAttribute('title', 'Переименовать');
+    edit.appendChild(makeProfileActionIcon('✎'));
+    edit.addEventListener('click', function () {
+      pendingDeleteProfileId = null;
+      openRenameProfileDialog(p.id);
+    });
+    row.appendChild(edit);
+
+    if (count > 1) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'icon-btn icon-btn-sm profile-icon-btn danger';
+      del.setAttribute('aria-label', 'Удалить профиль ' + p.name);
+      del.setAttribute('title', 'Удалить');
+      del.appendChild(makeProfileActionIcon('🗑'));
+      del.addEventListener('click', function () {
+        pendingDeleteProfileId = p.id;
+        refreshProfilesDialog();
+      });
+      row.appendChild(del);
+    }
+    return row;
+  }
+
+  function buildProfileConfirmRow(p) {
+    const box = document.createElement('div');
+    box.className = 'profile-confirm';
+    box.setAttribute('data-profile-id', p.id);
+    const title = document.createElement('div');
+    title.className = 'profile-confirm-title';
+    title.textContent = 'Удалить профиль «' + p.name + '»?';
+    const sub = document.createElement('div');
+    sub.className = 'profile-confirm-sub';
+    sub.textContent = 'Свои кнопки и порядок плиток этого профиля будут удалены.';
+    const actions = document.createElement('div');
+    actions.className = 'profile-confirm-actions';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn btn-ghost';
+    cancel.textContent = 'ОТМЕНА';
+    cancel.addEventListener('click', function () {
+      pendingDeleteProfileId = null;
+      refreshProfilesDialog();
+    });
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'btn btn-ghost btn-danger';
+    del.textContent = 'УДАЛИТЬ';
+    del.addEventListener('click', function () {
+      pendingDeleteProfileId = null;
+      deleteProfileById(p.id);
+    });
+    actions.appendChild(cancel);
+    actions.appendChild(del);
+    box.appendChild(title);
+    box.appendChild(sub);
+    box.appendChild(actions);
+    return box;
+  }
+
+  function refreshProfilesDialog() {
+    if (!profilesList) return;
+    const st = loadProfileState();
+    const profiles = st.profiles;
+    const activeId = st.active;
+    if (pendingDeleteProfileId != null && !findProfileById(st, pendingDeleteProfileId)) {
+      pendingDeleteProfileId = null;
+    }
+    profilesList.textContent = '';
+    const count = profiles.length;
+    for (let i = 0; i < count; i++) {
+      const p = profiles[i];
+      if (pendingDeleteProfileId != null && p.id === pendingDeleteProfileId) {
+        profilesList.appendChild(buildProfileConfirmRow(p));
+      } else {
+        profilesList.appendChild(buildProfileRow(p, count, p.id === activeId));
+      }
+    }
+    if (count <= 1) {
+      const note = document.createElement('p');
+      note.className = 'profile-single-note';
+      note.textContent = 'Единственный профиль удалить нельзя — создайте новый, чтобы переключаться между сценариями.';
+      profilesList.appendChild(note);
+    }
+  }
+
+  function openProfilesDialog() {
+    if (!profilesOverlay) return;
+    if (!profilesOverlay.hidden && profilesOverlay.classList.contains('show')) {
+      refreshProfilesDialog();
+      return;
+    }
+    pendingDeleteProfileId = null;
+    refreshProfilesDialog();
+    openSheet(profilesOverlay);
+  }
+
+  function showProfileEditError(msg) {
+    if (!profileEditError) return;
+    if (!msg) {
+      profileEditError.textContent = '';
+      profileEditError.hidden = true;
+    } else {
+      profileEditError.textContent = msg;
+      profileEditError.hidden = false;
+    }
+  }
+
+  function renderProfileSourceChips() {
+    if (btnSourceEmpty) {
+      btnSourceEmpty.classList.toggle('sel', !profileCopyCurrent);
+      btnSourceEmpty.setAttribute('aria-pressed', !profileCopyCurrent ? 'true' : 'false');
+    }
+    if (btnSourceCopy) {
+      btnSourceCopy.classList.toggle('sel', profileCopyCurrent);
+      btnSourceCopy.setAttribute('aria-pressed', profileCopyCurrent ? 'true' : 'false');
+    }
+  }
+
+  function openNewProfileDialog() {
+    editingProfileId = null;
+    profileCopyCurrent = false;
+    profileEditTitle.textContent = 'Новый профиль';
+    btnProfileSave.textContent = 'СОЗДАТЬ';
+    profileSourceSection.hidden = false;
+    renderProfileSourceChips();
+    showProfileEditError('');
+    etProfileName.value = suggestProfileName();
+    openSheet(profileEditOverlay);
+  }
+
+  function openRenameProfileDialog(id) {
+    const target = findProfileById(loadProfileState(), id);
+    if (!target) return;
+    editingProfileId = id;
+    profileEditTitle.textContent = 'Переименовать профиль';
+    btnProfileSave.textContent = 'СОХРАНИТЬ';
+    profileSourceSection.hidden = true;
+    showProfileEditError('');
+    etProfileName.value = target.name;
+    openSheet(profileEditOverlay);
+    try { etProfileName.setSelectionRange(target.name.length, target.name.length); } catch (e) {}
+  }
+
+  function attemptSaveProfile() {
+    const clean = normalizeProfileName(etProfileName.value);
+    if (!clean) {
+      showProfileEditError('Введите название профиля');
+      return;
+    }
+    if (profileNameTaken(clean, editingProfileId)) {
+      showProfileEditError('Профиль с таким названием уже есть');
+      return;
+    }
+    const createMode = editingProfileId == null;
+    const copy = profileCopyCurrent;
+    const id = editingProfileId;
+    closeSheet(profileEditOverlay);
+    if (createMode) {
+      persistCurrentProfile();
+      const created = createProfile(clean, copy);
+      pendingDeleteProfileId = null;
+      loadActiveProfileIntoDeck();
+      toast('Профиль создан · ' + (created ? created.name : clean));
+      if (!profilesOverlay.hidden) refreshProfilesDialog();
+    } else if (renameProfile(id, clean)) {
+      renderProfileBar();
+      toast('Профиль переименован');
+      if (!profilesOverlay.hidden) refreshProfilesDialog();
+    }
+  }
+
+  function updateProfilesHint() {
+    if (!profilesHint) return;
+    const st = loadProfileState();
+    const active = findProfileById(st, st.active) || st.profiles[0];
+    profilesHint.textContent = 'Профилей: ' + st.profiles.length + (active ? ' · «' + active.name + '»' : '');
+  }
+
   // ---------- events ----------
   function bindEvents() {
-    btnTheme.addEventListener('click', function () { openThemeSheet(); });
-    btnThemeClose.addEventListener('click', function () { closeSheet(themeOverlay); });
+    btnSettings.addEventListener('click', function () { openSettingsSheet(); });
+    btnSettingsClose.addEventListener('click', function () { closeSheet(settingsOverlay); });
     btnEdit.addEventListener('click', function () { toggleEditMode(!editMode); });
-    btnSettings.addEventListener('click', function () { openConnectSheet(''); });
     offlineBanner.addEventListener('click', function () { openConnectSheet(''); });
+    btnOpenConnect.addEventListener('click', function () {
+      closeSheet(settingsOverlay);
+      openConnectSheet('');
+    });
+    sizeRow.addEventListener('click', function (ev) {
+      let el = ev.target;
+      while (el && el !== sizeRow && !(el.classList && el.classList.contains('size-opt'))) el = el.parentNode;
+      if (!el || el === sizeRow) return;
+      setTileSize(Number(el.getAttribute('data-size')));
+    });
+    btnOpenProfiles.addEventListener('click', function () {
+      closeSheet(settingsOverlay);
+      openProfilesDialog();
+    });
+    btnProfileAdd.addEventListener('click', openNewProfileDialog);
+    btnProfilesClose.addEventListener('click', function () { closeSheet(profilesOverlay); });
+    btnProfilesDone.addEventListener('click', function () { closeSheet(profilesOverlay); });
+    btnProfileNew.addEventListener('click', openNewProfileDialog);
+    btnSourceEmpty.addEventListener('click', function () {
+      profileCopyCurrent = false;
+      renderProfileSourceChips();
+    });
+    btnSourceCopy.addEventListener('click', function () {
+      profileCopyCurrent = true;
+      renderProfileSourceChips();
+    });
+    etProfileName.addEventListener('input', function () { showProfileEditError(''); });
+    etProfileName.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); attemptSaveProfile(); }
+    });
+    btnProfileCancel.addEventListener('click', function () { closeSheet(profileEditOverlay); });
+    btnProfileSave.addEventListener('click', attemptSaveProfile);
+    profilesOverlay.addEventListener('click', function (ev) {
+      if (ev.target === profilesOverlay) closeSheet(profilesOverlay);
+    });
+    profileEditOverlay.addEventListener('click', function (ev) {
+      if (ev.target === profileEditOverlay) closeSheet(profileEditOverlay);
+    });
+    bindSheetHandle(profilesOverlay, function () { closeSheet(profilesOverlay); });
+    bindSheetHandle(profileEditOverlay, function () { closeSheet(profileEditOverlay); });
 
     btnConnectClose.addEventListener('click', function () { closeSheet(connectOverlay); });
     btnConnectCancel.addEventListener('click', function () { closeSheet(connectOverlay); });
@@ -2152,18 +2968,21 @@
     powerOverlay.addEventListener('click', function (ev) {
       if (ev.target === powerOverlay) closePowerConfirm();
     });
-    themeOverlay.addEventListener('click', function (ev) {
-      if (ev.target === themeOverlay) closeSheet(themeOverlay);
+    settingsOverlay.addEventListener('click', function (ev) {
+      if (ev.target === settingsOverlay) closeSheet(settingsOverlay);
     });
 
     bindSheetHandle(connectOverlay, function () { closeSheet(connectOverlay); });
     bindSheetHandle(editorOverlay, function () { closeSheet(editorOverlay); });
     bindSheetHandle(powerOverlay, function () { closePowerConfirm(); });
-    bindSheetHandle(themeOverlay, function () { closeSheet(themeOverlay); });
+    bindSheetHandle(settingsOverlay, function () { closeSheet(settingsOverlay); });
 
     document.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape' && !powerOverlay.hidden) closePowerConfirm();
-      if (ev.key === 'Escape' && !themeOverlay.hidden) closeSheet(themeOverlay);
+      if (ev.key !== 'Escape') return;
+      if (!profileEditOverlay.hidden && profileEditOverlay.classList.contains('show')) { closeSheet(profileEditOverlay); return; }
+      if (!profilesOverlay.hidden && profilesOverlay.classList.contains('show')) { closeSheet(profilesOverlay); return; }
+      if (!powerOverlay.hidden) closePowerConfirm();
+      if (!settingsOverlay.hidden) closeSheet(settingsOverlay);
     });
 
     document.addEventListener('visibilitychange', function () {
@@ -2171,6 +2990,16 @@
     });
     window.addEventListener('focus', function () {
       if (token && connState === 'online') requestVolumeGet();
+    });
+    window.addEventListener('resize', function () {
+      layoutDeckGrid();
+      scrollActiveProfileChip(true);
+    });
+    window.addEventListener('orientationchange', function () {
+      setTimeout(function () {
+        layoutDeckGrid();
+        scrollActiveProfileChip(true);
+      }, 60);
     });
   }
 
@@ -2205,6 +3034,7 @@
     refreshDotColors();
     if (backdropRedraw) { try { backdropRedraw(); } catch (e) {} }
     kickVolumeWaves();
+    if (themeList && settingsOverlay && !settingsOverlay.hidden) renderThemeList();
   }
 
   function renderThemeList() {
@@ -2246,9 +3076,31 @@
     });
   }
 
-  function openThemeSheet() {
+  function renderSizeOptions() {
+    if (!sizeRow) return;
+    const opts = sizeRow.querySelectorAll('.size-opt');
+    for (let i = 0; i < opts.length; i++) {
+      const sel = Number(opts[i].getAttribute('data-size')) === tileSize;
+      opts[i].classList.toggle('sel', sel);
+      opts[i].setAttribute('aria-pressed', sel ? 'true' : 'false');
+    }
+  }
+
+  function setTileSize(size) {
+    const next = normalizeTileSize(size);
+    if (next === tileSize) return;
+    tileSize = next;
+    LS.set(STORE_TILE_SIZE, String(tileSize));
+    renderSizeOptions();
+    layoutDeckGrid();
+  }
+
+  function openSettingsSheet() {
     renderThemeList();
-    openSheet(themeOverlay);
+    renderSizeOptions();
+    updateConnectHint();
+    updateProfilesHint();
+    openSheet(settingsOverlay);
   }
 
   async function chooseTheme(id) {
@@ -2259,13 +3111,14 @@
     if (!t) return;
     const changed = t.id !== currentTheme;
     applyTheme(t.id);
-    closeSheet(themeOverlay);
+    renderThemeList();
     if (changed) toast('Тема · ' + t.name);
     if (!token) return;
     try {
       const r = await api('/api/theme', { token: token, clientId: clientId, device: device, theme: t.id }, 6000);
       if (r && r.ok && r.theme) {
         applyTheme(r.theme);
+        renderThemeList();
       } else if (r && !r.ok && r.error) {
         toast(r.error);
       }
@@ -2653,6 +3506,7 @@
   buildColorSwatches();
   initMods();
   bindEvents();
+  renderProfileBar();
   renderGrid();
 
   const qrCode = takeHashCode();

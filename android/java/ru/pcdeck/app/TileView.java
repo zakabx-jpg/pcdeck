@@ -2,16 +2,21 @@ package ru.pcdeck.app;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PixelFormat;
 import android.graphics.RadialGradient;
+import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -20,6 +25,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewParent;
 import android.view.animation.DecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
@@ -45,12 +51,20 @@ public class TileView extends FrameLayout {
     private TextView labelView;
     private FrameLayout badgeView;
     private String baseIcon = "⚡";
+    private static final int TILE_RIPPLE_COLOR = 0x30FFFFFF;
     private static final int VOL_WAVE_ROWS_MAX = 64;
     private static final float VOL_BODY_DENSE = 0.94f;
     private static final float[] VOL_SCALES = { 0.5f, 0.9f, 1.15f, 0.72f, 0.42f };
     private static final float[] VOL_ALPHAS = { 0.28f, 0.72f, 1.0f, 0.58f, 0.24f };
 
     private boolean previewMode = false;
+    // 0 = normal, 1 = compact, 2 = tight (landscape tiles narrower than 84dp)
+    private int compact = 0;
+    private int compactWidthPx = 0;
+    private ValueAnimator touchWaveAnim;
+    private float touchWaveT = -1f;
+    private float touchWaveX = 0f;
+    private float touchWaveY = 0f;
 
     private boolean volumeMode = false;
     private VolumeListener volumeListener;
@@ -96,6 +110,7 @@ public class TileView extends FrameLayout {
     private final Paint volumeArrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint volumeTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint volumeUnitPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    private final Paint touchWavePaint = new Paint();
     private final Path clipPath = new Path();
     private final Path borderPath = new Path();
     private final Path arrowPath = new Path();
@@ -179,8 +194,7 @@ public class TileView extends FrameLayout {
             return;
         }
         tileColor = color;
-        Drawable ripple = getResources().getDrawable(R.drawable.tile_ripple, c.getTheme());
-        setForeground(ripple);
+        setForeground(new RippleDrawable(ColorStateList.valueOf(TILE_RIPPLE_COLOR), null, new TileRippleMask(radius)));
         int pad = Ui.dp(c, 12);
         setPadding(pad, pad, pad, Ui.dp(c, 11));
 
@@ -242,31 +256,74 @@ public class TileView extends FrameLayout {
         volumeMode = on;
         if (addMode || iconView == null) return;
         if (on) {
-            LayoutParams ilp = (LayoutParams) iconView.getLayoutParams();
-            int is = Ui.dp(getContext(), 25);
-            if (ilp.width != is || ilp.height != is) {
-                ilp.width = is;
-                ilp.height = is;
-                iconView.setLayoutParams(ilp);
-            }
             labelView.setMaxLines(1);
             labelView.setEllipsize(TextUtils.TruncateAt.END);
-            labelView.setPadding(0, 0, Ui.dp(getContext(), "crimson".equals(Ui.themeId()) ? 12 : 16), 0);
             updateVolumeIcon();
         } else {
-            LayoutParams ilp = (LayoutParams) iconView.getLayoutParams();
-            int is = Ui.dp(getContext(), 27);
-            if (ilp.width != is || ilp.height != is) {
-                ilp.width = is;
-                ilp.height = is;
-                iconView.setLayoutParams(ilp);
-            }
             labelView.setMaxLines(2);
-            labelView.setPadding(0, 0, 0, 0);
             iconView.setIcon(baseIcon);
         }
+        applyIconSize();
+        applyLabelStyle();
         updateWaveLoop();
         invalidate();
+    }
+
+    public void setCompact(int level, int widthPx) {
+        if (compact == level && compactWidthPx == widthPx) return;
+        compact = level;
+        compactWidthPx = widthPx;
+        if (addMode || labelView == null) return;
+        boolean on = compact > 0;
+        Context c = getContext();
+        int padH = Ui.dp(c, on ? 8 : 12);
+        setPadding(padH, Ui.dp(c, on ? 9 : 12), padH, Ui.dp(c, on ? 8 : 11));
+        applyIconSize();
+        applyLabelStyle();
+    }
+
+    private void applyIconSize() {
+        if (iconView == null) return;
+        LayoutParams ilp = (LayoutParams) iconView.getLayoutParams();
+        boolean on = compact > 0;
+        int dp = volumeMode ? (on ? 21 : 25) : (on ? 23 : 27);
+        int is = Ui.dp(getContext(), dp);
+        if (ilp.width != is || ilp.height != is) {
+            ilp.width = is;
+            ilp.height = is;
+            iconView.setLayoutParams(ilp);
+        }
+    }
+
+    private void applyLabelStyle() {
+        if (labelView == null) return;
+        boolean on = compact > 0;
+        boolean tight = compact > 1;
+        float size = !on ? 11f : (tight ? 8.8f : 9.5f);
+        if (on) {
+            labelView.setLetterSpacing(tight ? 0f : 0.005f);
+        } else {
+            labelView.setLetterSpacing(Ui.SHAPE == Ui.SHAPE_CHAMFER || Ui.SHAPE == Ui.SHAPE_OCT ? 0.04f : 0.015f);
+        }
+        int rightPad = 0;
+        if (volumeMode) {
+            rightPad = on ? 10 : ("crimson".equals(Ui.themeId()) ? 12 : 16);
+            labelView.setPadding(0, 0, Ui.dp(getContext(), rightPad), 0);
+        } else {
+            labelView.setPadding(0, 0, 0, 0);
+        }
+        if (tight && compactWidthPx > 0) {
+            CharSequence text = labelView.getText();
+            int avail = compactWidthPx - Ui.dp(getContext(), 16) - Ui.dp(getContext(), rightPad);
+            if (text != null && text.length() > 0 && avail > 0) {
+                labelView.setTextSize(size);
+                while (size > 7.2f && labelView.getPaint().measureText(text.toString()) > avail) {
+                    size -= 0.2f;
+                    labelView.setTextSize(size);
+                }
+            }
+        }
+        labelView.setTextSize(size);
     }
 
     public void setVolumeState(int level, boolean muted, boolean animate) {
@@ -491,6 +548,125 @@ public class TileView extends FrameLayout {
         ringAnim.start();
     }
 
+    private void startTouchWave(float x, float y) {
+        if (addMode || previewMode || !isAttachedToWindow()) return;
+        touchWaveX = x;
+        touchWaveY = y;
+        if (touchWaveAnim != null) {
+            touchWaveAnim.cancel();
+            touchWaveAnim = null;
+        }
+        touchWaveT = 0f;
+        touchWaveAnim = ValueAnimator.ofFloat(0f, 1f);
+        touchWaveAnim.setDuration(560L);
+        touchWaveAnim.setInterpolator(new LinearInterpolator());
+        touchWaveAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator a) {
+                touchWaveT = (Float) a.getAnimatedValue();
+                invalidate();
+            }
+        });
+        touchWaveAnim.start();
+        invalidate();
+    }
+
+    private void cancelTouchWave() {
+        if (touchWaveAnim != null) {
+            touchWaveAnim.cancel();
+            touchWaveAnim = null;
+        }
+        touchWaveT = -1f;
+    }
+
+    private static float waveRadiusPx(float tt, float maxR) {
+        if (tt <= 0f) return 0f;
+        float u = Math.min(1f, tt / 0.9f);
+        return maxR * (1f - (1f - u) * (1f - u));
+    }
+
+    private static float ringStrength(float dist, float radius, float pitch) {
+        if (radius <= 0f) return 0f;
+        float delta = dist - radius;
+        float lead = 0.9f * pitch;
+        float trail = 3.2f * pitch;
+        if (delta >= 0f) {
+            if (delta >= lead) return 0f;
+            return 1f - delta / lead;
+        }
+        float u = -delta / trail;
+        if (u >= 1f) return 0f;
+        return (1f - u) * (1f - u * 0.35f);
+    }
+
+    private static int mixWhite(int color, float t) {
+        int r = Color.red(color);
+        int g = Color.green(color);
+        int b = Color.blue(color);
+        r = r + Math.round((255 - r) * t);
+        g = g + Math.round((255 - g) * t);
+        b = b + Math.round((255 - b) * t);
+        return Color.rgb(Math.min(255, r), Math.min(255, g), Math.min(255, b));
+    }
+
+    private void drawTouchWave(Canvas canvas, float w, float h, float d) {
+        float t = touchWaveT;
+        if (t < 0f || t >= 1f) return;
+        float pitch = 5f * d;
+        int cols = (int) Math.ceil(w / pitch);
+        int rows = (int) Math.ceil(h / pitch);
+        if (cols <= 0 || rows <= 0) return;
+        float dxMax = Math.max(touchWaveX, w - touchWaveX);
+        float dyMax = Math.max(touchWaveY, h - touchWaveY);
+        float maxR = (float) Math.hypot(dxMax, dyMax);
+        if (maxR < 1f) return;
+        float fade = t < 0.66f ? 1f : 1f - (t - 0.66f) / 0.34f;
+        if (fade <= 0f) return;
+        float r1 = waveRadiusPx(t, maxR);
+        float t2 = (t - 0.16f) / 0.84f;
+        float r2 = t2 > 0f ? waveRadiusPx(t2, maxR) : 0f;
+        int waveColor = mixWhite(tileColor, 0.52f);
+        boolean glow = Ui.SHAPE == Ui.SHAPE_TUBE;
+        touchWavePaint.setShader(null);
+        touchWavePaint.setStyle(Paint.Style.FILL);
+        touchWavePaint.setAntiAlias(false);
+        for (int row = 0; row < rows; row++) {
+            float cy = (row + 0.5f) * pitch;
+            for (int col = 0; col < cols; col++) {
+                float cx = (col + 0.5f) * pitch;
+                float dist = (float) Math.hypot(cx - touchWaveX, cy - touchWaveY);
+                float s = ringStrength(dist, r1, pitch);
+                if (r2 > 0f) {
+                    float s2 = ringStrength(dist, r2, pitch) * 0.5f;
+                    if (s2 > s) s = s2;
+                }
+                float weight = clamp01(s * fade);
+                if (weight < 0.08f) continue;
+                if (volHash(col, row) > weight) continue;
+                float h2 = volHash(col + 17, row + 31);
+                int base;
+                if (weight > 0.82f) base = h2 > 0.42f ? 4 : 3;
+                else if (weight > 0.55f) base = h2 > 0.55f ? 3 : 2;
+                else if (weight > 0.32f) base = h2 > 0.58f ? 2 : 1;
+                else continue;
+                int size = Math.max(1, Math.round(base * d));
+                float left = Math.round(cx - size / 2f);
+                float top = Math.round(cy - size / 2f);
+                float alpha = 0.78f * weight;
+                if (glow) {
+                    int gs = size + Math.max(2, Math.round(3f * d));
+                    touchWavePaint.setColor(withAlpha(waveColor, alpha * 0.22f));
+                    float gl = Math.round(cx - gs / 2f);
+                    float gt = Math.round(cy - gs / 2f);
+                    canvas.drawRect(gl, gt, gl + gs, gt + gs, touchWavePaint);
+                }
+                touchWavePaint.setColor(withAlpha(waveColor, alpha));
+                canvas.drawRect(left, top, left + size, top + size, touchWavePaint);
+            }
+        }
+        touchWavePaint.setAntiAlias(true);
+    }
+
     private void setVolumeAdjusting(boolean adjusting, int dir) {
         volumeAdjusting = adjusting;
         volumeDir = adjusting ? dir : 0;
@@ -555,6 +731,7 @@ public class TileView extends FrameLayout {
         removeCallbacks(settleRunnable);
         cancelVolumeAnim();
         cancelFillMixAnim();
+        cancelTouchWave();
         if (glowAnim != null) {
             glowAnim.cancel();
             glowAnim = null;
@@ -591,6 +768,9 @@ public class TileView extends FrameLayout {
 
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            startTouchWave(ev.getX(), ev.getY());
+        }
         if (addMode || !volumeMode || editing) return super.onTouchEvent(ev);
         float d = density;
         float th = 7f * d;
@@ -799,6 +979,7 @@ public class TileView extends FrameLayout {
 
         DeckBg.pattern(canvas, dotPaint, w, h);
         if (volumeMode) drawVolume(canvas, w, h);
+        drawTouchWave(canvas, w, h, density);
         canvas.restore();
 
         int borderColor = Ui.STROKE;
@@ -1142,5 +1323,44 @@ public class TileView extends FrameLayout {
             p.lineTo(cx - hw, cy + hh);
         }
         p.close();
+    }
+
+    private static final class TileRippleMask extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final float radius;
+
+        TileRippleMask(float radiusPx) {
+            radius = radiusPx;
+            paint.setColor(0xFFFFFFFF);
+            paint.setStyle(Paint.Style.FILL);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            float w = b.width();
+            float h = b.height();
+            if (w <= 0f || h <= 0f) return;
+            DeckBg.pathFor(path, b.left, b.top, w, h, radius, false);
+            canvas.drawPath(path, paint);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+            invalidateSelf();
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+            paint.setColorFilter(colorFilter);
+            invalidateSelf();
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
     }
 }
